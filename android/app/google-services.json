@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "177786789881",
+    "project_id": "food-and-drink-journal",
+    "storage_bucket": "food-and-drink-journal.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:177786789881:android:ca23ee40b206915b472728",
+        "android_client_info": {
+          "package_name": "lk.e237992.food_and_drink_journal"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDi8_0heFkd_FkJEOKYLrEszj_3JmgqXf4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

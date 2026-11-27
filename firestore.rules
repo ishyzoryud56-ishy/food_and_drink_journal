@@ -1,0 +1,22 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid}/entries/{entryId} {
+      function ownsJournal() {
+        return request.auth != null && request.auth.uid == uid;
+      }
+      function validEntry() {
+        let d = request.resource.data;
+        let fields = ['name', 'kind', 'occasion', 'tag', 'notes', 'at'];
+        return d.keys().hasAll(fields) && d.keys().hasOnly(fields)
+          && d.name is string && d.name.size() > 0 && d.name.size() <= 80
+          && d.kind in ['Meal', 'Drink']
+          && d.occasion in ['Breakfast', 'Lunch', 'Dinner', 'Snack', 'Other']
+          && d.tag is string && d.tag.size() <= 30
+          && d.notes is string && d.notes.size() <= 500 && d.at is timestamp;
+      }
+      allow read, delete: if ownsJournal();
+      allow create, update: if ownsJournal() && validEntry();
+    }
+  }
+}
