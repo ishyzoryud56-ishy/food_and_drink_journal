@@ -1,6 +1,8 @@
 import 'dart:async';
+
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
+
 import '../data/entry.dart';
 import '../data/journal_repository.dart';
 
@@ -25,51 +27,79 @@ String explainError(Object error) {
       _ => 'Firebase could not finish the request (${error.code}).',
     };
   }
-  return 'Unable to read this journal. Check the data format and try again.';
+
+  return 'Unable to complete the request. Please try again.';
 }
 
 class Journal extends ChangeNotifier {
-  Journal(this.repository, this.showError) {
+  Journal(this.repository, this.showMessage) {
     listen();
   }
+
   final JournalRepository repository;
-  final void Function(String) showError;
+  final void Function(String) showMessage;
+
   StreamSubscription<JournalSnapshot>? subscription;
   List<Entry> entries = [];
   String? readError;
-  bool loading = true, cached = false, pending = false, closed = false;
+
+  bool loading = true;
+  bool cached = false;
+  bool pending = false;
+  bool closed = false;
   int writes = 0;
 
   void listen() {
     subscription?.cancel();
+
     loading = true;
     readError = null;
     notifyListeners();
-    subscription = repository.watch().listen((snapshot) {
-      entries = snapshot.entries;
-      cached = snapshot.cached;
-      pending = snapshot.pending;
-      loading = false;
-      readError = null;
-      notifyListeners();
-    }, onError: (Object e) {
-      loading = false;
-      readError = explainError(e);
-      notifyListeners();
-    });
+
+    subscription = repository.watch().listen(
+      (snapshot) {
+        if (closed) return;
+
+        entries = snapshot.entries;
+        cached = snapshot.cached;
+        pending = snapshot.pending;
+        loading = false;
+        readError = null;
+        notifyListeners();
+      },
+      onError: (Object error) {
+        if (closed) return;
+
+        loading = false;
+        readError = explainError(error);
+        notifyListeners();
+      },
+    );
   }
 
-  // Firestore waits for server acknowledgement. Keep the form usable offline.
-  Future<void> track(Future<void> Function() action) async {
+  Future<void> track(
+    Future<void> Function() action, {
+    String? successMessage,
+  }) async {
     writes++;
     notifyListeners();
+
     try {
       await action();
+
+      if (!closed && successMessage != null) {
+        showMessage(successMessage);
+      }
     } catch (e) {
-      if (!closed) showError(explainError(e));
+      if (!closed) {
+        showMessage(explainError(e));
+      }
     } finally {
       writes--;
-      if (!closed) notifyListeners();
+
+      if (!closed) {
+        notifyListeners();
+      }
     }
   }
 
