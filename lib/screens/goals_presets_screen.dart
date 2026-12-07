@@ -62,113 +62,87 @@ class _GoalsPresetsScreenState extends State<GoalsPresetsScreen> {
     final waterCtrl = TextEditingController(text: '${current.waterTargetMl}');
     final kcalCtrl = TextEditingController(text: '${current.calorieTarget}');
     final mealCtrl = TextEditingController(text: '${current.mealTarget}');
-    var currency = current.currency;
     final formKey = GlobalKey<FormState>();
 
     final updated = await showDialog<DailyGoals>(
       context: context,
       builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (dialogContext, setDialogState) {
-            return AlertDialog(
-              title: const Text('Edit Daily Targets'),
-              content: Form(
-                key: formKey,
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      TextFormField(
-                        controller: waterCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'Daily hydration target (ml)',
-                        ),
-                        validator: (v) {
-                          final n = int.tryParse(v?.trim() ?? '');
-                          if (n == null || n < 250 || n > 15000) {
-                            return 'Enter 250–15000 ml.';
-                          }
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        controller: kcalCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'Daily energy target (kcal)',
-                        ),
-                        validator: (v) {
-                          final n = int.tryParse(v?.trim() ?? '');
-                          if (n == null || n < 500 || n > 15000) {
-                            return 'Enter 500–15000 kcal.';
-                          }
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        controller: mealCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'Daily meal target (1–12)',
-                        ),
-                        validator: (v) {
-                          final n = int.tryParse(v?.trim() ?? '');
-                          if (n == null || n < 1 || n > 12) {
-                            return 'Enter 1–12 meals.';
-                          }
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 12),
-                      DropdownButtonFormField<String>(
-                        initialValue:
-                            const ['£', '\$', '€', 'Rs'].contains(currency)
-                                ? currency
-                                : '£',
-                        decoration: const InputDecoration(
-                          labelText: 'Currency symbol',
-                        ),
-                        items: const ['£', '\$', '€', 'Rs']
-                            .map(
-                              (c) => DropdownMenuItem(value: c, child: Text(c)),
-                            )
-                            .toList(),
-                        onChanged: (val) {
-                          if (val != null) {
-                            setDialogState(() => currency = val);
-                          }
-                        },
-                      ),
-                    ],
+        return AlertDialog(
+          title: const Text('Edit Daily Goals'),
+          content: Form(
+            key: formKey,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextFormField(
+                    controller: waterCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Daily water target (ml)',
+                    ),
+                    validator: (v) {
+                      final n = int.tryParse(v?.trim() ?? '');
+                      if (n == null || n < 250 || n > 15000) {
+                        return 'Enter 250–15000 ml.';
+                      }
+                      return null;
+                    },
                   ),
-                ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: kcalCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Daily calorie target (kcal)',
+                    ),
+                    validator: (v) {
+                      final n = int.tryParse(v?.trim() ?? '');
+                      if (n == null || n < 500 || n > 15000) {
+                        return 'Enter 500–15000 kcal.';
+                      }
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: mealCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Daily meal target (1–12)',
+                    ),
+                    validator: (v) {
+                      final n = int.tryParse(v?.trim() ?? '');
+                      if (n == null || n < 1 || n > 12) {
+                        return 'Enter 1–12 meals.';
+                      }
+                      return null;
+                    },
+                  ),
+                ],
               ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(dialogContext),
-                  child: const Text('Cancel'),
-                ),
-                FilledButton(
-                  onPressed: () {
-                    if (!formKey.currentState!.validate()) return;
-                    Navigator.pop(
-                      dialogContext,
-                      DailyGoals(
-                        waterTargetMl: int.parse(waterCtrl.text.trim()),
-                        calorieTarget: int.parse(kcalCtrl.text.trim()),
-                        mealTarget: int.parse(mealCtrl.text.trim()),
-                        currency: currency,
-                      ),
-                    );
-                  },
-                  child: const Text('Save targets'),
-                ),
-              ],
-            );
-          },
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (!formKey.currentState!.validate()) return;
+                Navigator.pop(
+                  dialogContext,
+                  DailyGoals(
+                    waterTargetMl: int.parse(waterCtrl.text.trim()),
+                    calorieTarget: int.parse(kcalCtrl.text.trim()),
+                    mealTarget: int.parse(mealCtrl.text.trim()),
+                  ),
+                );
+              },
+              child: const Text('Save goals'),
+            ),
+          ],
         );
       },
     );
@@ -176,7 +150,7 @@ class _GoalsPresetsScreenState extends State<GoalsPresetsScreen> {
     if (updated != null) {
       await journal.track(
         () => journal.repository.saveGoals(updated),
-        successMessage: 'Daily wellness targets updated.',
+        successMessage: 'Daily goals updated.',
       );
     }
   }
@@ -188,7 +162,6 @@ class _GoalsPresetsScreenState extends State<GoalsPresetsScreen> {
   }) async {
     final nameCtrl = TextEditingController(text: existing?.name ?? '');
     final tagCtrl = TextEditingController(text: existing?.tag ?? '');
-    final venueCtrl = TextEditingController(text: existing?.venue ?? '');
     final kcalCtrl = TextEditingController(
       text: (existing?.calories ?? 0) > 0 ? '${existing!.calories}' : '',
     );
@@ -206,7 +179,7 @@ class _GoalsPresetsScreenState extends State<GoalsPresetsScreen> {
           builder: (dialogContext, setDialogState) {
             return AlertDialog(
               title: Text(
-                existing == null ? 'New Quick-Log Preset' : 'Edit Preset',
+                existing == null ? 'New Quick Shortcut' : 'Edit Shortcut',
               ),
               content: Form(
                 key: formKey,
@@ -234,17 +207,16 @@ class _GoalsPresetsScreenState extends State<GoalsPresetsScreen> {
                         controller: nameCtrl,
                         maxLength: 80,
                         decoration: const InputDecoration(
-                          labelText: 'Preset name',
+                          labelText: 'Item name',
                         ),
-                        validator: (v) =>
-                            (v == null || v.trim().isEmpty)
-                                ? 'Enter a preset name.'
-                                : null,
+                        validator: (v) => (v == null || v.trim().isEmpty)
+                            ? 'Enter a name.'
+                            : null,
                       ),
                       DropdownButtonFormField<String>(
                         initialValue: occasion,
                         decoration: const InputDecoration(
-                          labelText: 'Default occasion',
+                          labelText: 'Occasion',
                         ),
                         items: occasions
                             .map(
@@ -273,7 +245,7 @@ class _GoalsPresetsScreenState extends State<GoalsPresetsScreen> {
                               controller: mlCtrl,
                               keyboardType: TextInputType.number,
                               decoration: const InputDecoration(
-                                labelText: 'Volume (ml)',
+                                labelText: 'Amount (ml)',
                               ),
                             ),
                           ),
@@ -285,13 +257,6 @@ class _GoalsPresetsScreenState extends State<GoalsPresetsScreen> {
                         maxLength: 30,
                         decoration: const InputDecoration(
                           labelText: 'Tag (optional)',
-                        ),
-                      ),
-                      TextFormField(
-                        controller: venueCtrl,
-                        maxLength: 60,
-                        decoration: const InputDecoration(
-                          labelText: 'Venue (optional)',
                         ),
                       ),
                     ],
@@ -306,24 +271,26 @@ class _GoalsPresetsScreenState extends State<GoalsPresetsScreen> {
                 FilledButton(
                   onPressed: () {
                     if (!formKey.currentState!.validate()) return;
+                    final now = DateTime.now();
+                    final cleanName = nameCtrl.text.trim();
                     Navigator.pop(
                       dialogContext,
                       QuickPreset(
-                        id: existing?.id ?? journal.repository.newPresetId(),
-                        name: nameCtrl.text.trim(),
+                        id: existing?.id ??
+                            journal.repository.createPresetId(cleanName, now),
+                        name: cleanName,
                         kind: kind,
                         occasion: occasion,
                         tag: tagCtrl.text.trim(),
-                        venue: venueCtrl.text.trim(),
-                        calories:
-                            (int.tryParse(kcalCtrl.text.trim()) ?? 0).clamp(0, 10000),
-                        volumeMl:
-                            (int.tryParse(mlCtrl.text.trim()) ?? 0).clamp(0, 10000),
-                        createdAt: existing?.createdAt ?? DateTime.now(),
+                        calories: (int.tryParse(kcalCtrl.text.trim()) ?? 0)
+                            .clamp(0, 10000),
+                        volumeMl: (int.tryParse(mlCtrl.text.trim()) ?? 0)
+                            .clamp(0, 10000),
+                        createdAt: existing?.createdAt ?? now,
                       ),
                     );
                   },
-                  child: const Text('Save preset'),
+                  child: const Text('Save'),
                 ),
               ],
             );
@@ -336,8 +303,8 @@ class _GoalsPresetsScreenState extends State<GoalsPresetsScreen> {
       await journal.track(
         () => journal.repository.savePreset(saved),
         successMessage: existing == null
-            ? 'Created preset "${saved.name}".'
-            : 'Updated preset "${saved.name}".',
+            ? 'Saved shortcut "${saved.name}".'
+            : 'Updated shortcut "${saved.name}".',
       );
     }
   }
@@ -358,9 +325,9 @@ class _GoalsPresetsScreenState extends State<GoalsPresetsScreen> {
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
       children: [
         DiaryCover(
-          'Goals, Presets & Sync',
-          userEmail ?? 'Personalise daily targets, templates & appearance.',
-          badge: 'Settings & Offline Center',
+          'Goals & Profile',
+          userEmail ?? 'Manage your daily targets, shortcuts and theme.',
+          badge: 'Personal Preferences',
         ),
         const SizedBox(height: 12),
         Card(
@@ -373,7 +340,7 @@ class _GoalsPresetsScreenState extends State<GoalsPresetsScreen> {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      'Daily Targets',
+                      'Daily Goals',
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.w700,
                           ),
@@ -386,11 +353,9 @@ class _GoalsPresetsScreenState extends State<GoalsPresetsScreen> {
                   ],
                 ),
                 const SizedBox(height: 8),
-                Text('Hydration goal: ${goals.waterTargetMl} ml / day'),
-                Text('Calorie goal: ${goals.calorieTarget} kcal / day'),
-                Text(
-                  'Meal goal: ${goals.mealTarget} meals / day  ·  Currency: ${goals.currency}',
-                ),
+                Text('Water target: ${goals.waterTargetMl} ml / day'),
+                Text('Calorie target: ${goals.calorieTarget} kcal / day'),
+                Text('Meal target: ${goals.mealTarget} meals / day'),
               ],
             ),
           ),
@@ -400,7 +365,7 @@ class _GoalsPresetsScreenState extends State<GoalsPresetsScreen> {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
-              'Quick-Log Presets (${journal.presets.length})',
+              'Quick Shortcuts (${journal.presets.length})',
               style: Theme.of(context).textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w700,
                   ),
@@ -408,7 +373,7 @@ class _GoalsPresetsScreenState extends State<GoalsPresetsScreen> {
             FilledButton.icon(
               onPressed: () => _openPresetEditor(context, journal),
               icon: const Icon(Icons.add, size: 18),
-              label: const Text('New Preset'),
+              label: const Text('Add Shortcut'),
             ),
           ],
         ),
@@ -418,7 +383,7 @@ class _GoalsPresetsScreenState extends State<GoalsPresetsScreen> {
             child: Padding(
               padding: EdgeInsets.all(18),
               child: Text(
-                'No presets created yet. Add your favourite coffee, breakfast, or water bottle above for 1-tap logging on Today.',
+                'No shortcuts yet. Save your regular morning tea, coffee, or lunch here to log it in 1 tap from Today.',
               ),
             ),
           )
@@ -459,7 +424,7 @@ class _GoalsPresetsScreenState extends State<GoalsPresetsScreen> {
                       icon: const Icon(Icons.add_task),
                     ),
                     IconButton(
-                      tooltip: 'Edit preset',
+                      tooltip: 'Edit',
                       onPressed: () => _openPresetEditor(
                         context,
                         journal,
@@ -468,10 +433,10 @@ class _GoalsPresetsScreenState extends State<GoalsPresetsScreen> {
                       icon: const Icon(Icons.edit_outlined),
                     ),
                     IconButton(
-                      tooltip: 'Delete preset',
+                      tooltip: 'Delete',
                       onPressed: () => journal.track(
                         () => journal.repository.deletePreset(preset.id),
-                        successMessage: 'Deleted preset "${preset.name}".',
+                        successMessage: 'Deleted shortcut "${preset.name}".',
                       ),
                       icon: const Icon(Icons.delete_outline),
                     ),
@@ -488,7 +453,7 @@ class _GoalsPresetsScreenState extends State<GoalsPresetsScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Appearance',
+                  'Theme',
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
@@ -527,34 +492,22 @@ class _GoalsPresetsScreenState extends State<GoalsPresetsScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Cloud Firestore & Offline Sync Inspector',
+                  'Account & Sync Status',
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
                 ),
                 const SizedBox(height: 8),
+                if (userEmail != null) Text('Signed in as: $userEmail'),
                 Text(
-                  'Status: ${journal.hasPendingChanges ? "Pending Sync (${journal.pendingCount} queued)" : journal.cached ? "Offline Cache Active" : "Online & Synced"}',
+                  'Sync status: ${journal.hasPendingChanges ? "Pending sync (${journal.pendingCount} waiting)" : journal.cached ? "Offline mode (using device cache)" : "All changes synced"}',
                 ),
-                Text(
-                  'Total entries: ${journal.entries.length}  ·  Presets: ${journal.presets.length}  ·  Offline bookmarks: ${journal.bookmarks.length}',
-                ),
+                Text('Total entries logged: ${journal.entries.length}'),
                 const SizedBox(height: 12),
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 8,
-                  children: [
-                    OutlinedButton.icon(
-                      onPressed: journal.listen,
-                      icon: const Icon(Icons.sync),
-                      label: const Text('Refresh Sync Listener'),
-                    ),
-                    FilledButton.tonalIcon(
-                      onPressed: _signingOut ? null : _signOut,
-                      icon: const Icon(Icons.logout),
-                      label: Text(_signingOut ? 'Signing out…' : 'Sign out'),
-                    ),
-                  ],
+                FilledButton.tonalIcon(
+                  onPressed: _signingOut ? null : _signOut,
+                  icon: const Icon(Icons.logout),
+                  label: Text(_signingOut ? 'Signing out…' : 'Sign out'),
                 ),
               ],
             ),

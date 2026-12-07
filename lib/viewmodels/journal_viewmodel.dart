@@ -4,7 +4,6 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 
 import '../models/daily_goals.dart';
-import '../models/discovered_item.dart';
 import '../models/entry.dart';
 import '../repositories/journal_repository.dart';
 
@@ -13,10 +12,13 @@ String explainError(Object error) {
     return switch (error.code) {
       'permission-denied' =>
         'Access denied. Check your account and deployed Firestore rules.',
-      'unavailable' || 'network-request-failed' =>
+      'unavailable' ||
+      'network-request-failed' =>
         'Connection unavailable. Reconnect and try again.',
       'not-found' => 'This record was removed on another device.',
-      'invalid-credential' || 'wrong-password' || 'user-not-found' =>
+      'invalid-credential' ||
+      'wrong-password' ||
+      'user-not-found' =>
         'Check your email and password.',
       'email-already-in-use' =>
         'This email already has an account. Sign in instead.',
@@ -31,20 +33,19 @@ String explainError(Object error) {
 
 class JournalViewModel extends ChangeNotifier {
   JournalViewModel(this.repository, this.showMessage) {
+    unawaited(repository.saveUserProfile().catchError((_) {}));
     listen();
   }
 
-  final JournalDataSource repository;
+  final JournalRepository repository;
   final void Function(String message, {VoidCallback? onUndo}) showMessage;
 
   StreamSubscription<JournalSnapshot>? _entriesSub;
   StreamSubscription<List<QuickPreset>>? _presetsSub;
   StreamSubscription<DailyGoals>? _goalsSub;
-  StreamSubscription<List<DiscoveredItem>>? _bookmarksSub;
 
   List<Entry> entries = [];
   List<QuickPreset> presets = [];
-  List<DiscoveredItem> bookmarks = [];
   DailyGoals goals = const DailyGoals();
 
   DateTime selectedDate = dayOf(DateTime.now());
@@ -67,7 +68,6 @@ class JournalViewModel extends ChangeNotifier {
     _entriesSub?.cancel();
     _presetsSub?.cancel();
     _goalsSub?.cancel();
-    _bookmarksSub?.cancel();
 
     loading = true;
     readError = null;
@@ -101,12 +101,6 @@ class JournalViewModel extends ChangeNotifier {
     _goalsSub = repository.watchGoals().listen((value) {
       if (closed) return;
       goals = value;
-      notifyListeners();
-    }, onError: (_) {});
-
-    _bookmarksSub = repository.watchBookmarks().listen((items) {
-      if (closed) return;
-      bookmarks = items;
       notifyListeners();
     }, onError: (_) {});
   }
@@ -154,8 +148,6 @@ class JournalViewModel extends ChangeNotifier {
   int get hydrationStreak =>
       calculateHydrationStreak(entries, goals.waterTargetMl, DateTime.now());
 
-  bool isBookmarked(String id) => bookmarks.any((b) => b.id == id);
-
   Future<void> track(
     Future<void> Function() action, {
     String? successMessage,
@@ -190,17 +182,19 @@ class JournalViewModel extends ChangeNotifier {
       target.day,
       now.hour,
       now.minute,
+      now.second,
+      now.millisecond,
     );
+    final name = 'Water ($ml ml)';
     final entry = Entry(
-      id: repository.newEntryId(),
-      name: 'Fresh Water ($ml ml)',
+      id: repository.createEntryId(name, at),
+      name: name,
       kind: EntryKind.drink,
       occasion: 'Other',
       tag: 'Hydration',
       volumeMl: ml,
       calories: 0,
       rating: 5,
-      flavour: const FlavourProfile(refreshing: 5),
       at: at,
     );
     return track(
@@ -218,11 +212,10 @@ class JournalViewModel extends ChangeNotifier {
       target.day,
       now.hour,
       now.minute,
+      now.second,
+      now.millisecond,
     );
-    final entry = preset.toEntry(
-      newId: repository.newEntryId(),
-      timestamp: at,
-    );
+    final entry = preset.toEntry(at);
     return track(
       () => repository.saveEntry(entry),
       successMessage: 'Logged "${preset.name}" to journal.',
@@ -232,7 +225,7 @@ class JournalViewModel extends ChangeNotifier {
   Future<void> logAgainToday(Entry source) {
     final now = DateTime.now();
     final copy = source.copyWith(
-      id: repository.newEntryId(),
+      id: repository.createEntryId(source.name, now),
       at: now,
       pending: false,
     );
@@ -273,34 +266,20 @@ class JournalViewModel extends ChangeNotifier {
   }
 
   Future<void> saveEntryAsPreset(Entry entry) {
+    final now = DateTime.now();
     final preset = QuickPreset(
-      id: repository.newPresetId(),
+      id: repository.createPresetId(entry.name, now),
       name: entry.name,
       kind: entry.kind,
       occasion: entry.occasion,
       tag: entry.tag,
-      venue: entry.venue,
       calories: entry.calories,
       volumeMl: entry.volumeMl,
-      price: entry.price,
-      notes: entry.notes,
-      createdAt: DateTime.now(),
+      createdAt: now,
     );
     return track(
       () => repository.savePreset(preset),
-      successMessage: 'Saved "${entry.name}" to Quick-Log Presets.',
-    );
-  }
-
-  Future<void> toggleBookmark(DiscoveredItem item) {
-    final exists = isBookmarked(item.id);
-    return track(
-      () => exists
-          ? repository.deleteBookmark(item.id)
-          : repository.saveBookmark(item),
-      successMessage: exists
-          ? 'Removed "${item.name}" from offline bookmarks.'
-          : 'Saved "${item.name}" for offline viewing.',
+      successMessage: 'Saved "${entry.name}" to Quick Presets.',
     );
   }
 
@@ -310,7 +289,6 @@ class JournalViewModel extends ChangeNotifier {
     _entriesSub?.cancel();
     _presetsSub?.cancel();
     _goalsSub?.cancel();
-    _bookmarksSub?.cancel();
     super.dispose();
   }
 }

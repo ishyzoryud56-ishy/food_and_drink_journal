@@ -33,7 +33,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
     final tags = journal.availableTags;
     final visibleEntries = journal.filteredHistoryEntries;
     final daySummary = journal.summaryForDay(selectedDate);
-    final currency = journal.goals.currency;
 
     if (_searchController.text != filter.query) {
       _searchController.value = TextEditingValue(
@@ -54,11 +53,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
           onRetry: journal.listen,
         ),
         DiaryCover(
-          'Date Journal & History',
+          'Journal History',
           journal.searchAcrossAllDates
-              ? 'Searching across all ${journal.entries.length} journal records'
+              ? 'Searching all ${journal.entries.length} entries'
               : fullDateLabel(selectedDate),
-          badge: 'Calendar Date Selector',
+          badge: 'Select Any Date',
         ),
         const SizedBox(height: 12),
         DateSelectorBar(
@@ -82,7 +81,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Journal for ${dateLabel(context, selectedDate)}',
+                          'Summary for ${dateLabel(context, selectedDate)}',
                           style:
                               Theme.of(context).textTheme.titleSmall?.copyWith(
                                     fontWeight: FontWeight.w700,
@@ -97,8 +96,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
                               '${daySummary.totalVolumeMl} ml',
                             if (daySummary.totalCalories > 0)
                               '${daySummary.totalCalories} kcal',
-                            if (daySummary.totalSpend > 0)
-                              '$currency${daySummary.totalSpend.toStringAsFixed(2)}',
                           ].join(' · '),
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
@@ -128,7 +125,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
           onChanged: (value) =>
               journal.updateFilter(filter.copyWith(query: value)),
           decoration: InputDecoration(
-            hintText: 'Search name, tag, venue or tasting notes…',
+            hintText: 'Search by name, tag or notes…',
             prefixIcon: const Icon(Icons.search),
             suffixIcon: filter.query.isEmpty
                 ? null
@@ -149,7 +146,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
             children: [
               FilterChip(
                 label: const Text('All Dates'),
-                avatar: const Icon(Icons.public, size: 16),
                 selected: journal.searchAcrossAllDates,
                 onSelected: journal.toggleSearchScope,
               ),
@@ -183,7 +179,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
               ),
               const SizedBox(width: 6),
               FilterChip(
-                label: const Text('4★ & above'),
+                label: const Text('4★+'),
                 selected: filter.minRating == 4,
                 onSelected: (selected) => journal.updateFilter(
                   filter.copyWith(minRating: selected ? 4 : 0),
@@ -222,7 +218,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 key: ValueKey('sort_${filter.sort.name}'),
                 initialValue: filter.sort,
                 decoration: const InputDecoration(
-                  labelText: 'Sort order',
+                  labelText: 'Sort by',
                   isDense: true,
                 ),
                 items: EntrySortOrder.values
@@ -265,15 +261,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
                   const SizedBox(height: 8),
                   Text(
                     journal.searchAcrossAllDates
-                        ? 'No entries match your search filters.'
+                        ? 'No entries match your filters.'
                         : 'No entries logged on ${dateLabel(context, selectedDate)}.',
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.titleSmall,
-                  ),
-                  const SizedBox(height: 6),
-                  const Text(
-                    'Use Select Date above to pick another day, or add an entry for this date.',
-                    textAlign: TextAlign.center,
                   ),
                 ],
               ),
@@ -283,7 +274,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
           ...visibleEntries.map(
             (entry) => EntryCard(
               entry: entry,
-              currency: currency,
               showDate: journal.searchAcrossAllDates,
               onToggleFavorite: () => journal.toggleFavorite(entry),
               onDismissed: () => journal.deleteEntryWithUndo(entry),

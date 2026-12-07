@@ -1,7 +1,7 @@
 import 'entry.dart';
 
-/// Normalised food or drink item retrieved from external REST APIs
-/// (TheMealDB / TheCocktailDB) or restored from offline JSON cache / bookmarks.
+// Meal or drink item loaded from TheMealDB or TheCocktailDB.
+
 class DiscoveredItem {
   const DiscoveredItem({
     required this.id,
@@ -68,8 +68,7 @@ class DiscoveredItem {
       name: ((json['strDrink'] as String?) ?? 'House Beverage').trim(),
       kind: EntryKind.drink,
       category: category,
-      originOrGlass:
-          ((json['strGlass'] as String?) ?? 'Standard Glass').trim(),
+      originOrGlass: ((json['strGlass'] as String?) ?? 'Standard Glass').trim(),
       instructions: ((json['strInstructions'] as String?) ?? '').trim(),
       thumbnailUrl: ((json['strDrinkThumb'] as String?) ?? '').trim(),
       ingredients: ingredients,
@@ -99,8 +98,9 @@ class DiscoveredItem {
         'kind': kind.label,
         'category': category,
         'originOrGlass': originOrGlass,
-        'instructions':
-            instructions.length > 900 ? instructions.substring(0, 900) : instructions,
+        'instructions': instructions.length > 900
+            ? instructions.substring(0, 900)
+            : instructions,
         'thumbnailUrl': thumbnailUrl,
         'ingredients': ingredients.take(20).toList(),
         'suggestedCalories': suggestedCalories,

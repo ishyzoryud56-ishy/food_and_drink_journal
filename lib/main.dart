@@ -57,8 +57,9 @@ class DiaryApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final themeMode =
-        context.select<ThemeViewModel?, ThemeMode>((vm) => vm?.mode ?? ThemeMode.light);
+    final themeMode = context.select<ThemeViewModel?, ThemeMode>(
+      (vm) => vm?.mode ?? ThemeMode.light,
+    );
 
     return MaterialApp(
       title: 'Food and Drink Journal',
@@ -94,10 +95,14 @@ class DiaryApp extends StatelessWidget {
                 final user = snapshot.data;
                 if (user == null) return const AuthScreen();
 
+                final userKey = resolveUserDocKey(
+                  uid: user.uid,
+                  email: user.email,
+                );
                 return ChangeNotifierProvider(
-                  key: ValueKey(user.uid),
+                  key: ValueKey(userKey),
                   create: (_) => JournalViewModel(
-                    JournalRepository(user.uid),
+                    JournalRepository(uid: user.uid, email: user.email),
                     _showAppMessage,
                   ),
                   child: const JournalNavigation(),

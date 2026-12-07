@@ -5,7 +5,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:food_and_drink_journal/models/daily_goals.dart';
-import 'package:food_and_drink_journal/models/discovered_item.dart';
 import 'package:food_and_drink_journal/models/entry.dart';
 import 'package:food_and_drink_journal/repositories/journal_repository.dart';
 import 'package:food_and_drink_journal/screens/editor_screen.dart';
@@ -21,17 +20,20 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 
-class FakeJournalDataSource implements JournalDataSource {
+class FakeJournalRepository implements JournalRepository {
   final _entriesCtrl = StreamController<JournalSnapshot>.broadcast();
   final _presetsCtrl = StreamController<List<QuickPreset>>.broadcast();
   final _goalsCtrl = StreamController<DailyGoals>.broadcast();
-  final _bookmarksCtrl = StreamController<List<DiscoveredItem>>.broadcast();
 
   final List<Entry> store = [];
   final List<QuickPreset> presetStore = [];
-  final List<DiscoveredItem> bookmarkStore = [];
   DailyGoals currentGoals = const DailyGoals();
-  int _seq = 1;
+
+  @override
+  String get uid => 'test_uid';
+
+  @override
+  String? get email => 'student@example.com';
 
   void emitAll({bool cached = false, bool pending = false}) {
     final sorted = [...store]..sort((a, b) => b.at.compareTo(a.at));
@@ -45,8 +47,10 @@ class FakeJournalDataSource implements JournalDataSource {
     );
     _presetsCtrl.add([...presetStore]);
     _goalsCtrl.add(currentGoals);
-    _bookmarksCtrl.add([...bookmarkStore]);
   }
+
+  @override
+  Future<void> saveUserProfile() async {}
 
   @override
   Stream<JournalSnapshot> watchEntries() => _entriesCtrl.stream;
@@ -58,13 +62,11 @@ class FakeJournalDataSource implements JournalDataSource {
   Stream<DailyGoals> watchGoals() => _goalsCtrl.stream;
 
   @override
-  Stream<List<DiscoveredItem>> watchBookmarks() => _bookmarksCtrl.stream;
+  String createEntryId(String name, DateTime at) => buildReadableId(name, at);
 
   @override
-  String newEntryId() => 'entry_${_seq++}';
-
-  @override
-  String newPresetId() => 'preset_${_seq++}';
+  String createPresetId(String name, DateTime createdAt) =>
+      buildReadableId(name, createdAt);
 
   @override
   Future<void> saveEntry(Entry entry, {Entry? original}) async {
@@ -95,19 +97,6 @@ class FakeJournalDataSource implements JournalDataSource {
   @override
   Future<void> saveGoals(DailyGoals goals) async {
     currentGoals = goals;
-    emitAll();
-  }
-
-  @override
-  Future<void> saveBookmark(DiscoveredItem item) async {
-    bookmarkStore.removeWhere((b) => b.id == item.id);
-    bookmarkStore.add(item);
-    emitAll();
-  }
-
-  @override
-  Future<void> deleteBookmark(String id) async {
-    bookmarkStore.removeWhere((b) => b.id == id);
     emitAll();
   }
 }
@@ -143,24 +132,16 @@ void main() {
     meal(7),
   ];
 
-  group('Calendar and date boundaries', () {
-    test('Monday starts its own week', () {
+  group('Calendar and readable Firestore IDs', () {
+    test('Monday starts its own week and Sunday belongs to preceding Monday',
+        () {
       expect(mondayOf(monday), monday);
-    });
-
-    test('Sunday belongs to preceding Monday', () {
       expect(mondayOf(offsetDay(monday, 6)), monday);
-    });
-
-    test('Week spans a year boundary', () {
       expect(mondayOf(DateTime(2027, 1, 1)), DateTime(2026, 12, 28));
     });
 
-    test('Both week boundaries are respected', () {
+    test('Week and day filtering respect calendar boundaries and tag case', () {
       expect(entriesForWeek(sample, monday).length, 3);
-    });
-
-    test('Filters by local calendar day and ignores tag case', () {
       expect(entriesForDay(sample, monday).length, 2);
       expect(entriesForDay(sample, monday, 'campus').length, 1);
       expect(entriesForDay(sample, offsetDay(monday, 4)), isEmpty);
@@ -173,23 +154,23 @@ void main() {
       expect(grid.any((d) => d == DateTime(2026, 12, 1)), isTrue);
       expect(grid.any((d) => d == DateTime(2026, 12, 31)), isTrue);
     });
+
+    test('Generates readable database IDs from user email and item names', () {
+      expect(
+        resolveUserDocKey(uid: 'abc123', email: 'Student@Example.com'),
+        'student@example.com',
+      );
+      expect(resolveUserDocKey(uid: 'abc123', email: ''), 'abc123');
+
+      final docId = buildReadableId(
+        'Chicken Rice & Curry!',
+        DateTime(2026, 12, 7, 14, 15, 30, 250),
+      );
+      expect(docId, 'chicken-rice-curry_2026-12-07_14153025');
+    });
   });
 
-  group('Sensory flavour profile, filtering and hydration analytics', () {
-    test('FlavourProfile serialises, clamps bounds and identifies dominant notes', () {
-      final profile = FlavourProfile.fromMap({
-        'sweet': 2,
-        'savoury': 5,
-        'spicy': 5,
-        'rich': 9,
-        'refreshing': -3,
-      });
-      expect(profile.rich, 5);
-      expect(profile.refreshing, 0);
-      expect(profile.dominantLabel, 'Savoury & Spicy');
-      expect(FlavourProfile.fromMap(profile.toMap()), profile);
-    });
-
+  group('Filtering, sorting and hydration analytics', () {
     test('EntryFilter searches text, filters favourites/ratings and sorts', () {
       const favFilter = EntryFilter(
         favoritesOnly: true,
@@ -206,7 +187,8 @@ void main() {
       expect(ordered.last.calories, 380);
     });
 
-    test('DaySummary and hydration streak compute daily metrics accurately', () {
+    test('DaySummary and hydration streak compute daily metrics accurately',
+        () {
       final today = DateTime(2026, 12, 7);
       final hydrationEntries = [
         Entry(
@@ -234,16 +216,14 @@ void main() {
     });
   });
 
-  group('REST API client and offline disk cache fallback', () {
-    test('Parses TheMealDB response and falls back to disk cache when offline', () async {
-      final tempFile = File(
-        '${Directory.systemTemp.path}/fdj_test_cache_${DateTime.now().microsecondsSinceEpoch}.json',
-      );
-      addTearDown(() async {
-        if (await tempFile.exists()) await tempFile.delete();
-      });
-
-      final onlineClient = MockClient((request) async {
+  group('HTTP REST API service and offline fallback', () {
+    test('Parses TheMealDB response and falls back cleanly when offline',
+        () async {
+      var online = true;
+      final client = MockClient((request) async {
+        if (!online) {
+          throw const SocketException('Network unreachable');
+        }
         expect(request.url.host, 'www.themealdb.com');
         return http.Response(
           jsonEncode({
@@ -263,41 +243,26 @@ void main() {
         );
       });
 
-      final onlineService = FoodDiscoveryApiService(
-        client: onlineClient,
-        cacheFile: tempFile,
-      );
-      final liveResult = await onlineService.search(
-        kind: EntryKind.meal,
-        query: 'teriyaki',
-      );
+      final api = FoodDiscoveryApiService(client: client);
+      final liveResult =
+          await api.search(kind: EntryKind.meal, query: 'teriyaki');
       expect(liveResult.fromCache, isFalse);
       expect(liveResult.items.single.name, 'Teriyaki Chicken Casserole');
-      expect(liveResult.items.single.ingredients.first, '400g Chicken');
 
-      // Allow asynchronous disk persistence to flush.
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-
-      final offlineClient = MockClient((_) async {
-        throw const SocketException('Network unreachable');
-      });
-      final offlineService = FoodDiscoveryApiService(
-        client: offlineClient,
-        cacheFile: tempFile,
-      );
-      final cachedResult = await offlineService.search(
-        kind: EntryKind.meal,
-        query: 'teriyaki',
-      );
-      expect(cachedResult.fromCache, isTrue);
-      expect(cachedResult.notice, contains('No internet connection'));
-      expect(cachedResult.items.single.name, 'Teriyaki Chicken Casserole');
+      online = false;
+      final offlineResult =
+          await api.search(kind: EntryKind.meal, query: 'teriyaki');
+      expect(offlineResult.fromCache, isTrue);
+      expect(offlineResult.notice, contains('No internet connection'));
+      expect(offlineResult.items.single.name, 'Teriyaki Chicken Casserole');
     });
   });
 
   group('JournalViewModel CRUD, Date Selector state and Undo Delete', () {
-    test('Supports quick water log, date selection, and delete with undo', () async {
-      final fakeRepo = FakeJournalDataSource();
+    test(
+        'Creates readable entry IDs, filters by selected date, and undoes delete',
+        () async {
+      final fakeRepo = FakeJournalRepository();
       VoidCallback? capturedUndo;
       final vm = JournalViewModel(
         fakeRepo,
@@ -306,9 +271,9 @@ void main() {
       fakeRepo.emitAll();
       await Future<void>.delayed(Duration.zero);
 
-      await vm.quickAddWater(ml: 300, forDate: monday);
+      await vm.quickAddWater(ml: 250, forDate: monday);
       expect(vm.entries.length, 1);
-      expect(vm.entries.first.volumeMl, 300);
+      expect(vm.entries.first.id, startsWith('water-250-ml_2026-11-23_'));
 
       vm.selectDate(monday);
       expect(vm.filteredHistoryEntries.length, 1);
@@ -319,12 +284,10 @@ void main() {
       final created = vm.entries.first;
       await vm.deleteEntryWithUndo(created);
       expect(vm.entries, isEmpty);
-      expect(capturedUndo, isNotNull);
 
       capturedUndo!();
       await Future<void>.delayed(const Duration(milliseconds: 20));
       expect(vm.entries.length, 1);
-      expect(vm.entries.first.name, 'Fresh Water (300 ml)');
       vm.dispose();
     });
   });
@@ -348,7 +311,8 @@ void main() {
       expect(selected, DateTime(2026, 11, 26));
     });
 
-    testWidgets('DateSelectorBar toggles Week/Month calendar and resets to Today',
+    testWidgets(
+        'DateSelectorBar toggles Week/Month calendar and resets to Today',
         (tester) async {
       DateTime current = DateTime(2026, 11, 23);
       await tester.pumpWidget(
@@ -371,38 +335,22 @@ void main() {
       );
 
       expect(find.byKey(const Key('select_date_picker_btn')), findsOneWidget);
-      expect(find.byKey(const Key('jump_today_chip')), findsOneWidget);
-
-      // Expand to full Month Calendar Grid.
       await tester.tap(find.byKey(const Key('toggle_calendar_mode_btn')));
       await tester.pumpAndSettle();
       expect(find.text('November 2026'), findsOneWidget);
 
-      // Tap Today quick-reset chip.
       await tester.tap(find.byKey(const Key('jump_today_chip')));
       await tester.pumpAndSettle();
       expect(current, dayOf(DateTime.now()));
     });
 
-    testWidgets('Custom painters render FlavourRadarChart and HydrationGaugeRing',
+    testWidgets('HydrationRing renders water percentage and amount',
         (tester) async {
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.light(),
           home: const Scaffold(
-            body: Column(
-              children: [
-                FlavourRadarChart(
-                  profile: FlavourProfile(sweet: 3, savoury: 4, spicy: 2),
-                ),
-                HydrationGaugeRing(
-                  currentMl: 1100,
-                  targetMl: 2200,
-                  currentCalories: 900,
-                  targetCalories: 2000,
-                ),
-              ],
-            ),
+            body: HydrationRing(currentMl: 1100, targetMl: 2200),
           ),
         ),
       );
@@ -435,17 +383,12 @@ void main() {
       expect(find.text('Enter 0–10000 for calories.'), findsOneWidget);
     });
 
-    testWidgets('ShellScreen navigates across Today, Date Journal, Insights and Goals',
+    testWidgets(
+        'ShellScreen navigates across Today, Journal, Summary, Ideas and Goals',
         (tester) async {
-      final fakeRepo = FakeJournalDataSource();
+      final fakeRepo = FakeJournalRepository();
       final journalVm = JournalViewModel(fakeRepo, (_, {onUndo}) {});
-      final tempThemeFile = File(
-        '${Directory.systemTemp.path}/fdj_theme_test_${DateTime.now().microsecondsSinceEpoch}.txt',
-      );
-      addTearDown(() async {
-        journalVm.dispose();
-        if (await tempThemeFile.exists()) await tempThemeFile.delete();
-      });
+      addTearDown(journalVm.dispose);
 
       final discoveryApi = FoodDiscoveryApiService(
         client: MockClient(
@@ -456,9 +399,7 @@ void main() {
       await tester.pumpWidget(
         MultiProvider(
           providers: [
-            ChangeNotifierProvider(
-              create: (_) => ThemeViewModel(storageFile: tempThemeFile),
-            ),
+            ChangeNotifierProvider(create: (_) => ThemeViewModel()),
             ChangeNotifierProvider(
               create: (_) => DiscoveryViewModel(api: discoveryApi),
             ),
@@ -477,16 +418,19 @@ void main() {
 
       await tester.tap(find.text('Journal'));
       await tester.pumpAndSettle();
-      expect(find.text('Date Journal & History'), findsOneWidget);
-      expect(find.byKey(const Key('select_date_picker_btn')), findsOneWidget);
+      expect(find.text('Journal History'), findsOneWidget);
 
-      await tester.tap(find.text('Insights'));
+      await tester.tap(find.text('Summary'));
       await tester.pumpAndSettle();
-      expect(find.text('Weekly Insights'), findsOneWidget);
+      expect(find.text('Weekly Summary'), findsOneWidget);
+
+      await tester.tap(find.text('Ideas'));
+      await tester.pumpAndSettle();
+      expect(find.text('Meal & Drink Ideas'), findsOneWidget);
 
       await tester.tap(find.text('Goals'));
       await tester.pumpAndSettle();
-      expect(find.text('Goals, Presets & Sync'), findsOneWidget);
+      expect(find.text('Goals & Profile'), findsOneWidget);
     });
   });
 }

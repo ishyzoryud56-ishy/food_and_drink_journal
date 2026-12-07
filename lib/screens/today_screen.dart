@@ -8,7 +8,7 @@ import '../widgets/custom_charts.dart';
 import '../widgets/diary_header.dart';
 import '../widgets/entry_card.dart';
 import 'detail_screen.dart';
-import 'editor_screen.dart';
+
 
 class TodayScreen extends StatelessWidget {
   const TodayScreen({
@@ -32,8 +32,8 @@ class TodayScreen extends StatelessWidget {
       initialDate: initial,
       firstDate: DateTime(2000, 1, 1),
       lastDate: DateTime(2100, 12, 31),
-      helpText: 'Select date to view its journal',
-      confirmText: 'Open journal',
+      helpText: 'Select date to view journal',
+      confirmText: 'Open date',
     );
     if (picked != null) {
       onJumpToDateJournal(dayOf(picked));
@@ -48,7 +48,6 @@ class TodayScreen extends StatelessWidget {
     final todayEntries = entriesForDay(journal.entries, today);
     final summary = DaySummary.fromEntries(todayEntries);
     final goals = journal.goals;
-    final streak = journal.hydrationStreak;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
@@ -73,7 +72,7 @@ class TodayScreen extends StatelessWidget {
               visualDensity: VisualDensity.compact,
             ),
             icon: const Icon(Icons.calendar_month, size: 17),
-            label: const Text('Select Date Journal'),
+            label: const Text('View Another Date'),
           ),
         ),
         const SizedBox(height: 14),
@@ -82,55 +81,29 @@ class TodayScreen extends StatelessWidget {
             padding: const EdgeInsets.all(16),
             child: Row(
               children: [
-                HydrationGaugeRing(
+                HydrationRing(
                   currentMl: summary.totalVolumeMl,
                   targetMl: goals.waterTargetMl,
-                  currentCalories: summary.totalCalories,
-                  targetCalories: goals.calorieTarget,
                 ),
                 const SizedBox(width: 16),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            'Daily Balance',
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleMedium
-                                ?.copyWith(fontWeight: FontWeight.w700),
-                          ),
-                          if (streak > 0)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppColors.softHydration,
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Text(
-                                '$streak-day streak',
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.hydration,
-                                ),
-                              ),
-                            ),
-                        ],
+                      Text(
+                        'Daily Progress',
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w700),
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'Hydration: ${summary.totalVolumeMl} / ${goals.waterTargetMl} ml',
+                        'Water: ${summary.totalVolumeMl} / ${goals.waterTargetMl} ml',
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                       Text(
-                        'Energy: ${summary.totalCalories} / ${goals.calorieTarget} kcal',
+                        'Calories: ${summary.totalCalories} / ${goals.calorieTarget} kcal',
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                       Text(
@@ -149,7 +122,8 @@ class TodayScreen extends StatelessWidget {
                               padding:
                                   const EdgeInsets.symmetric(horizontal: 10),
                             ),
-                            icon: const Icon(Icons.water_drop_outlined, size: 16),
+                            icon:
+                                const Icon(Icons.water_drop_outlined, size: 16),
                             label: const Text('+250 ml'),
                           ),
                           OutlinedButton.icon(
@@ -159,7 +133,10 @@ class TodayScreen extends StatelessWidget {
                               padding:
                                   const EdgeInsets.symmetric(horizontal: 10),
                             ),
-                            icon: const Icon(Icons.local_drink_outlined, size: 16),
+                            icon: const Icon(
+                              Icons.local_drink_outlined,
+                              size: 16,
+                            ),
                             label: const Text('+500 ml'),
                           ),
                         ],
@@ -171,12 +148,12 @@ class TodayScreen extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
-              'Quick-Log Presets',
+              'Quick Shortcuts',
               style: Theme.of(context).textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.w700,
                   ),
@@ -191,10 +168,10 @@ class TodayScreen extends StatelessWidget {
         if (journal.presets.isEmpty)
           Card(
             child: ListTile(
-              leading: const Icon(Icons.bolt_outlined),
-              title: const Text('Save your regulars for 1-tap logging'),
+              leading: const Icon(Icons.bookmark_add_outlined),
+              title: const Text('Save your regular items'),
               subtitle: const Text(
-                'Create reusable templates like Morning Coffee or Campus Lunch in Goals & Presets.',
+                'Add shortcuts like Morning Tea or Lunch in the Goals tab for 1-tap logging.',
               ),
               trailing: const Icon(Icons.chevron_right),
               onTap: onOpenGoalsTab,
@@ -217,21 +194,11 @@ class TodayScreen extends StatelessWidget {
             ),
           ),
         const SizedBox(height: 16),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              'Today’s Entries (${todayEntries.length})',
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-            ),
-            if (summary.totalSpend > 0)
-              Text(
-                'Spent: ${goals.currency}${summary.totalSpend.toStringAsFixed(2)}',
-                style: Theme.of(context).textTheme.labelLarge,
+        Text(
+          'Today’s Entries (${todayEntries.length})',
+          style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w700,
               ),
-          ],
         ),
         const SizedBox(height: 6),
         if (todayEntries.isEmpty)
@@ -242,7 +209,7 @@ class TodayScreen extends StatelessWidget {
                 children: [
                   Icon(
                     Icons.restaurant_menu,
-                    size: 42,
+                    size: 40,
                     color: Theme.of(context)
                         .colorScheme
                         .primary
@@ -250,28 +217,15 @@ class TodayScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 10),
                   Text(
-                    'Your journal page for today is open',
+                    'No meals or drinks logged today yet',
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
                           fontWeight: FontWeight.w700,
                         ),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 6),
                   const Text(
-                    'Record a meal or drink with tasting notes, or tap +250 ml above to log hydration.',
+                    'Tap Add entry below to record a meal or drink, or tap +250 ml above to log water.',
                     textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 14),
-                  FilledButton.icon(
-                    onPressed: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute<void>(
-                          builder: (_) => const EntryEditorScreen(),
-                        ),
-                      );
-                    },
-                    icon: const Icon(Icons.add),
-                    label: const Text('Log first meal or drink'),
                   ),
                 ],
               ),
@@ -279,8 +233,7 @@ class TodayScreen extends StatelessWidget {
           )
         else
           ...occasions.expand((occ) {
-            final group =
-                todayEntries.where((e) => e.occasion == occ).toList();
+            final group = todayEntries.where((e) => e.occasion == occ).toList();
             if (group.isEmpty) return const <Widget>[];
             return [
               Padding(
@@ -296,7 +249,6 @@ class TodayScreen extends StatelessWidget {
               ...group.map(
                 (entry) => EntryCard(
                   entry: entry,
-                  currency: goals.currency,
                   onToggleFavorite: () => journal.toggleFavorite(entry),
                   onDismissed: () => journal.deleteEntryWithUndo(entry),
                   onTap: () {

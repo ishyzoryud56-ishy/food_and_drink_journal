@@ -9,7 +9,6 @@ class EntryCard extends StatelessWidget {
     super.key,
     required this.entry,
     required this.onTap,
-    this.currency = '£',
     this.showDate = false,
     this.onToggleFavorite,
     this.onDismissed,
@@ -17,7 +16,6 @@ class EntryCard extends StatelessWidget {
 
   final Entry entry;
   final VoidCallback onTap;
-  final String currency;
   final bool showDate;
   final VoidCallback? onToggleFavorite;
   final VoidCallback? onDismissed;
@@ -44,7 +42,6 @@ class EntryCard extends StatelessWidget {
       timeLabel(context, entry.at),
       if (entry.volumeMl > 0) '${entry.volumeMl} ml',
       if (entry.calories > 0) '${entry.calories} kcal',
-      if (entry.price > 0) '$currency${entry.price.toStringAsFixed(2)}',
     ];
 
     final card = Card(
@@ -57,7 +54,7 @@ class EntryCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               CircleAvatar(
-                radius: 22,
+                radius: 21,
                 backgroundColor: avatarBg,
                 child: Icon(entry.kind.icon, color: accent),
               ),
@@ -97,32 +94,19 @@ class EntryCard extends StatelessWidget {
                       metaParts.join(' · '),
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
-                    if (entry.tag.isNotEmpty ||
-                        entry.venue.isNotEmpty ||
-                        entry.pending ||
-                        entry.flavour.hasValues) ...[
-                      const SizedBox(height: 7),
+                    if (entry.tag.isNotEmpty || entry.pending) ...[
+                      const SizedBox(height: 6),
                       Wrap(
                         spacing: 6,
                         runSpacing: 4,
                         children: [
                           if (entry.tag.isNotEmpty)
-                            _MiniPill(
+                            _TagPill(
                               icon: Icons.sell_outlined,
                               label: entry.tag,
                             ),
-                          if (entry.venue.isNotEmpty)
-                            _MiniPill(
-                              icon: Icons.place_outlined,
-                              label: entry.venue,
-                            ),
-                          if (entry.flavour.hasValues)
-                            _MiniPill(
-                              icon: Icons.auto_awesome_outlined,
-                              label: entry.flavour.dominantLabel,
-                            ),
                           if (entry.pending)
-                            const _MiniPill(
+                            const _TagPill(
                               icon: Icons.cloud_upload_outlined,
                               label: 'Pending sync',
                               highlightColor: AppColors.rust,
@@ -171,22 +155,9 @@ class EntryCard extends StatelessWidget {
           color: Theme.of(context).colorScheme.error,
           borderRadius: BorderRadius.circular(18),
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              'Delete',
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onError,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Icon(
-              Icons.delete_outline,
-              color: Theme.of(context).colorScheme.onError,
-            ),
-          ],
+        child: Icon(
+          Icons.delete_outline,
+          color: Theme.of(context).colorScheme.onError,
         ),
       ),
       child: card,
@@ -194,8 +165,8 @@ class EntryCard extends StatelessWidget {
   }
 }
 
-class _MiniPill extends StatelessWidget {
-  const _MiniPill({
+class _TagPill extends StatelessWidget {
+  const _TagPill({
     required this.icon,
     required this.label,
     this.highlightColor,
