@@ -1,41 +1,39 @@
-# Food and Drink Journal (v2.0)
+# Food and Drink Journal
 
-Food and Drink Journal is an enriched Flutter application for Android developed for **CI6330 Mobile Application Development** (Allocated Project Area: **2 – Food and Drink**). Users can record meals and drinks with 5-axis sensory tasting profiles, track daily hydration (`ml`) and energy (`kcal`) goals, jump to any date using an interactive Calendar Date Selector, explore real meals and beverages over HTTP REST APIs with offline disk caching, and seamlessly log changes offline with automatic Cloud Firestore synchronisation.
+Food and Drink Journal is a Flutter mobile application for Android developed for **CI6330 Mobile Application Development** (Allocated Project Area: **2 – Food and Drink**). Users can log meals and drinks with ratings, calories, and drink volumes (`ml`), jump to any calendar date using the interactive **Date Selector**, track daily water and calorie goals, browse meal and drink ideas from online food/beverage APIs with offline fallback, and keep logging offline with automatic Cloud Firestore synchronisation.
 
-## Functional Screens (7 Independent Screens + Authentication)
+## Functional Screens (7 Screens + Authentication)
 
-| Screen | File | Core Capabilities |
+| Screen | File | What You Can Do |
 | --- | --- | --- |
-| Authentication | `lib/screens/auth_screen.dart` | Email/password registration and login via Firebase Authentication with input validation and Light/Dark theme preview. |
-| 1. Today Dashboard | `lib/screens/today_screen.dart` | Animated dual-ring `HydrationGaugeRing`, daily hydrationstreak badge, `+250 ml` / `+500 ml` quick-water actions, 1-tap Quick-Log Presets, quick Date Picker jump, and occasion-grouped timeline. |
-| 2. Date Journal & History | `lib/screens/history_screen.dart` | Interactive `DateSelectorBar` (`Select Date` calendar picker, expandable **Week / Month Calendar Grid** with Meal & Drink dots, `<`/`>` day & period steppers, `Today` reset chip), live keyword search, multi-filters (`All Dates`, `Meals`, `Drinks`, `Favourites`, `4★+`, Tag), and sort options. |
-| 3. Entry Editor | `lib/screens/editor_screen.dart` | Validated create/update form for Meal/Drink, **API Lookup** bottom sheet auto-fill, 1–5 star rating, favourite toggle, occasion, date & time pickers, calories (`kcal`), hydration (`ml`), cost, venue, custom tags, and live `FlavourRadarChart` sliders. |
-| 4. Entry Details | `lib/screens/detail_screen.dart` | Visual header, real-time Cloud Firestore sync metadata (`Synced` / `Cached copy` / `Pending sync`), nutrition/hydration metrics, 5-axis `FlavourRadarChart`, **Log Again Today**, **Save Preset**, Edit, and Delete with Undo. |
-| 5. Weekly Insights | `lib/screens/analytics_screen.dart` | Weekly KPI cards, interactive custom `WeeklyIntakeChart` (Meals vs Drinks + hydration goal droplets with 1-tap drill-down to any date), weekly average `FlavourRadarChart`, and top tags/venues ranking. |
-| 6. Discover (REST API) | `lib/screens/discover_screen.dart` | Live HTTPS `GET` integration with **TheMealDB** and **TheCocktailDB** REST APIs, automatic local JSON disk cache fallback when offline, Firestore-synced offline bookmarks, ingredient viewer, and 1-tap **Log to Journal**. |
-| 7. Goals, Presets & Sync | `lib/screens/goals_presets_screen.dart` | Edit daily hydration/calorie/meal targets, full CRUD manager for reusable Quick-Log Presets, Material 3 Light/Dark/System theme selector, Offline Sync Queue Inspector, and safe Sign Out. |
+| Sign In / Register | `lib/screens/auth_screen.dart` | Create an account or sign in with Firebase Authentication (Email/Password) and switch Light/Dark themes. |
+| 1. Today | `lib/screens/today_screen.dart` | View today's `HydrationRing` and daily progress, log `+250 ml` / `+500 ml` water or saved Quick Shortcuts in 1 tap, pick another date, and browse today's meals and drinks by occasion. |
+| 2. Journal History | `lib/screens/history_screen.dart` | Use the **Date Selector** (`Select Date` calendar picker, expandable **Week / Month calendar** with Meal & Drink dots, `<`/`>` navigation, and `Today` chip), search by text, filter (`All Dates`, `Meals`, `Drinks`, `Favourites`, `4★+`, Tag), and sort entries. |
+| 3. Add / Edit Entry | `lib/screens/editor_screen.dart` | Choose Meal or Drink, enter a validated name, 1–5 star rating, favourite status, occasion, date & time, optional calories (`kcal`), drink amount (`ml`), tag, and notes. |
+| 4. Entry Details | `lib/screens/detail_screen.dart` | Inspect full entry details and sync status (`Synced`, `Cached copy`, or `Pending sync`), **Log Again Today**, **Save Shortcut**, Edit, or Delete with Undo. |
+| 5. Weekly Summary | `lib/screens/analytics_screen.dart` | Compare weekly meal and drink totals on `WeeklyIntakeChart`, inspect weekly water/calories, average rating, water streak, and top tags, or tap any day to open its journal. |
+| 6. Meal & Drink Ideas | `lib/screens/discover_screen.dart` | Search meal and drink ideas via HTTPS `GET` (TheMealDB & TheCocktailDB) with offline cache fallback, view ingredients, and add an idea straight into your journal. |
+| 7. Goals & Profile | `lib/screens/goals_presets_screen.dart` | Update daily water/calorie/meal targets, create/edit/delete Quick Shortcuts, switch Light/Dark/System theme, check sync status, and sign out safely. |
 
-## Architecture & Data Flow (MVVM + Repository)
+## Readable Cloud Firestore Structure
 
-- **`lib/models/`**: Immutable domain entities (`Entry`, `FlavourProfile`, `EntryFilter`, `DaySummary`, `DailyGoals`, `QuickPreset`, `DiscoveredItem`) and pure calendar calculations.
-- **`lib/repositories/`**: `JournalRepository` implementing `JournalDataSource` over Cloud Firestore (`users/{uid}/entries`, `presets`, `bookmarks`, and `settings/goals`) with field-level diff updates (`doc.update`) and offline write metadata.
-- **`lib/services/`**: `FoodDiscoveryApiService` handling HTTP `GET` requests, timeouts, JSON parsing, and two-tier offline JSON disk caching.
-- **`lib/viewmodels/`**: `JournalViewModel`, `DiscoveryViewModel`, and `ThemeViewModel` (`Provider` / `ChangeNotifier`).
-- **`lib/widgets/`**: Custom components including `DateSelectorBar`, `WeekStrip`, `FlavourRadarChart` (`CustomPainter`), `HydrationGaugeRing` (`CustomPainter`), `WeeklyIntakeChart`, `DiaryCover` (`CitrusPainter`), `SyncStatusBanner`, and `EntryCard`.
-- **`firestore.rules`**: Enforces account ownership and server-side schema/range validation across `entries`, `presets`, `bookmarks`, and `settings`.
+User folders and records use clean, human-readable document IDs in Cloud Firestore:
+- `users/{user_email}` — Stores `{ email, uid, updatedAt }`
+- `users/{user_email}/entries/{item-slug_yyyy-MM-dd_HHmmss}` — User journal entries
+- `users/{user_email}/presets/{shortcut-slug_yyyy-MM-dd_HHmmss}` — Saved Quick Shortcuts
+- `users/{user_email}/settings/goals` — Daily water, calorie, and meal goals
 
-## Run & Verify
+## Run & Build Commands
 
 ```powershell
 flutter pub get
 flutter analyze
 flutter test
-flutter devices
-flutter run -d <device_id>
+flutter emulators --launch Pixel_7
+flutter run -d emulator-5554
 ```
 
-To build the release APK deliverable:
-
+Build the release APK:
 ```powershell
 flutter build apk --release
 ```

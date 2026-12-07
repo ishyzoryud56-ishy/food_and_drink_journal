@@ -29,14 +29,14 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
       initialDate: _weekStart,
       firstDate: DateTime(2000, 1, 1),
       lastDate: DateTime(2100, 12, 31),
-      helpText: 'Select any date to inspect its week',
+      helpText: 'Select any date to view its week',
     );
     if (picked != null) {
       setState(() => _weekStart = mondayOf(picked));
     }
   }
 
-  Map<String, int> _rankCounts(Iterable<String> values) {
+  Map<String, int> _rankTags(Iterable<String> values) {
     final counts = <String, int>{};
     for (final raw in values) {
       final clean = raw.trim();
@@ -53,10 +53,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
     final journal = context.watch<JournalViewModel>();
     final weekEntries = entriesForWeek(journal.entries, _weekStart);
     final summary = DaySummary.fromEntries(weekEntries);
-    final avgFlavour =
-        FlavourProfile.average(weekEntries.map((e) => e.flavour));
-    final topTags = _rankCounts(weekEntries.map((e) => e.tag));
-    final topVenues = _rankCounts(weekEntries.map((e) => e.venue));
+    final topTags = _rankTags(weekEntries.map((e) => e.tag));
     final goals = journal.goals;
     final weekEnd = offsetDay(_weekStart, 6);
     final rangeLabel =
@@ -66,7 +63,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
       children: [
         DiaryCover(
-          'Weekly Insights',
+          'Weekly Summary',
           '${summary.mealCount} meals  ·  ${summary.drinkCount} drinks',
           badge: rangeLabel,
         ),
@@ -105,21 +102,19 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
         Row(
           children: [
             Expanded(
-              child: _KpiCard(
+              child: _SummaryCard(
                 icon: Icons.water_drop_outlined,
                 title: '${summary.totalVolumeMl} ml',
-                subtitle:
-                    'Avg ${(summary.totalVolumeMl / 7).round()} ml/day',
+                subtitle: 'Avg ${(summary.totalVolumeMl / 7).round()} ml/day',
                 accent: AppColors.hydration,
               ),
             ),
             const SizedBox(width: 8),
             Expanded(
-              child: _KpiCard(
+              child: _SummaryCard(
                 icon: Icons.local_fire_department_outlined,
                 title: '${summary.totalCalories} kcal',
-                subtitle:
-                    'Spent ${goals.currency}${summary.totalSpend.toStringAsFixed(2)}',
+                subtitle: 'Weekly calories logged',
                 accent: AppColors.rust,
               ),
             ),
@@ -129,21 +124,21 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
         Row(
           children: [
             Expanded(
-              child: _KpiCard(
+              child: _SummaryCard(
                 icon: Icons.star_rounded,
                 title: summary.totalEntries == 0
                     ? '—'
                     : '${summary.averageRating.toStringAsFixed(1)} ★',
-                subtitle: '${summary.totalEntries} weekly records',
+                subtitle: '${summary.totalEntries} entries this week',
                 accent: AppColors.honey,
               ),
             ),
             const SizedBox(width: 8),
             Expanded(
-              child: _KpiCard(
-                icon: Icons.bolt,
+              child: _SummaryCard(
+                icon: Icons.check_circle_outline,
                 title: '${journal.hydrationStreak} days',
-                subtitle: 'Hydration goal streak',
+                subtitle: 'Water goal streak',
                 accent: AppColors.ink,
               ),
             ),
@@ -193,27 +188,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
             ),
           );
         }),
-        if (avgFlavour.hasValues) ...[
-          const SizedBox(height: 8),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                children: [
-                  Text(
-                    'Weekly Palate Balance · ${avgFlavour.dominantLabel}',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                  ),
-                  const SizedBox(height: 8),
-                  FlavourRadarChart(profile: avgFlavour, size: 205),
-                ],
-              ),
-            ),
-          ),
-        ],
-        if (topTags.isNotEmpty || topVenues.isNotEmpty) ...[
+        if (topTags.isNotEmpty) ...[
           const SizedBox(height: 8),
           Card(
             child: Padding(
@@ -221,56 +196,28 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (topTags.isNotEmpty) ...[
-                    Text(
-                      'Top Tags This Week',
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                    ),
-                    const SizedBox(height: 8),
-                    ...topTags.entries.map(
-                      (e) => Padding(
-                        padding: const EdgeInsets.only(bottom: 6),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text('#${e.key}'),
-                            Text(
-                              '${e.value} entries',
-                              style: Theme.of(context).textTheme.labelMedium,
-                            ),
-                          ],
+                  Text(
+                    'Top Tags This Week',
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
                         ),
+                  ),
+                  const SizedBox(height: 8),
+                  ...topTags.entries.map(
+                    (e) => Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text('#${e.key}'),
+                          Text(
+                            '${e.value} entries',
+                            style: Theme.of(context).textTheme.labelMedium,
+                          ),
+                        ],
                       ),
                     ),
-                  ],
-                  if (topTags.isNotEmpty && topVenues.isNotEmpty)
-                    const Divider(height: 20),
-                  if (topVenues.isNotEmpty) ...[
-                    Text(
-                      'Most Visited Venues',
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                    ),
-                    const SizedBox(height: 8),
-                    ...topVenues.entries.map(
-                      (e) => Padding(
-                        padding: const EdgeInsets.only(bottom: 6),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(e.key),
-                            Text(
-                              '${e.value} visits',
-                              style: Theme.of(context).textTheme.labelMedium,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
+                  ),
                 ],
               ),
             ),
@@ -281,8 +228,8 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
   }
 }
 
-class _KpiCard extends StatelessWidget {
-  const _KpiCard({
+class _SummaryCard extends StatelessWidget {
+  const _SummaryCard({
     required this.icon,
     required this.title,
     required this.subtitle,

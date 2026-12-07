@@ -5,33 +5,54 @@ import 'package:flutter/material.dart';
 import '../models/entry.dart';
 import '../theme/app_theme.dart';
 
-/// Custom 5-axis sensory radar chart drawn with [CustomPainter] to visualise
-/// a meal or drink's Sweet, Savoury, Spicy, Rich, and Refreshing profile.
-class FlavourRadarChart extends StatelessWidget {
-  const FlavourRadarChart({
+/// Simple circular progress ring drawn with [CustomPainter] showing daily
+/// water intake percentage (`currentMl / targetMl`).
+class HydrationRing extends StatelessWidget {
+  const HydrationRing({
     super.key,
-    required this.profile,
-    this.size = 210,
+    required this.currentMl,
+    required this.targetMl,
+    this.size = 120,
   });
 
-  final FlavourProfile profile;
+  final int currentMl;
+  final int targetMl;
   final double size;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Semantics(
-      label: 'Flavour radar chart: ${profile.dominantLabel}',
-      child: SizedBox(
-        width: size,
-        height: size,
-        child: CustomPaint(
-          painter: _FlavourRadarPainter(
-            profile: profile,
-            gridColor: scheme.onSurface.withValues(alpha: 0.16),
-            labelColor: scheme.onSurface,
-            fillColor: scheme.secondary.withValues(alpha: 0.28),
-            strokeColor: scheme.secondary,
+    final progress =
+        targetMl <= 0 ? 0.0 : (currentMl / targetMl).clamp(0.0, 1.0);
+    final pct = (progress * 100).round();
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final waterColor = isDark ? AppColors.darkHydration : AppColors.hydration;
+
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(
+        painter: _HydrationRingPainter(
+          progress: progress,
+          activeColor: waterColor,
+          trackColor:
+              Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.12),
+        ),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.water_drop, size: 18, color: waterColor),
+              Text(
+                '$pct%',
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+              ),
+              Text(
+                '$currentMl ml',
+                style: Theme.of(context).textTheme.labelSmall,
+              ),
+            ],
           ),
         ),
       ),
@@ -39,269 +60,60 @@ class FlavourRadarChart extends StatelessWidget {
   }
 }
 
-class _FlavourRadarPainter extends CustomPainter {
-  const _FlavourRadarPainter({
-    required this.profile,
-    required this.gridColor,
-    required this.labelColor,
-    required this.fillColor,
-    required this.strokeColor,
-  });
-
-  final FlavourProfile profile;
-  final Color gridColor;
-  final Color labelColor;
-  final Color fillColor;
-  final Color strokeColor;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2 + 4);
-    final maxRadius = math.min(size.width, size.height) * 0.33;
-    final axes = profile.axes;
-    const count = 5;
-
-    final gridPaint = Paint()
-      ..color = gridColor
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1;
-
-    // Draw 5 concentric pentagon rings (scores 1..5).
-    for (var ring = 1; ring <= 5; ring++) {
-      final radius = maxRadius * (ring / 5);
-      final path = Path();
-      for (var i = 0; i < count; i++) {
-        final point = _vertex(center, radius, i, count);
-        if (i == 0) {
-          path.moveTo(point.dx, point.dy);
-        } else {
-          path.lineTo(point.dx, point.dy);
-        }
-      }
-      path.close();
-      canvas.drawPath(path, gridPaint);
-    }
-
-    // Draw radial spokes and axis labels.
-    for (var i = 0; i < count; i++) {
-      final tip = _vertex(center, maxRadius, i, count);
-      canvas.drawLine(center, tip, gridPaint);
-
-      final labelPos = _vertex(center, maxRadius + 22, i, count);
-      final tp = TextPainter(
-        text: TextSpan(
-          text: '${FlavourProfile.labels[i]} (${axes[i]})',
-          style: TextStyle(
-            color: labelColor,
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
-
-      tp.paint(
-        canvas,
-        Offset(labelPos.dx - tp.width / 2, labelPos.dy - tp.height / 2),
-      );
-    }
-
-    // Draw active flavour polygon.
-    final dataPath = Path();
-    final points = <Offset>[];
-    for (var i = 0; i < count; i++) {
-      final normalized = (axes[i].clamp(0, 5)) / 5.0;
-      final r = math.max(normalized * maxRadius, 3.0);
-      final pt = _vertex(center, r, i, count);
-      points.add(pt);
-      if (i == 0) {
-        dataPath.moveTo(pt.dx, pt.dy);
-      } else {
-        dataPath.lineTo(pt.dx, pt.dy);
-      }
-    }
-    dataPath.close();
-
-    canvas.drawPath(
-      dataPath,
-      Paint()
-        ..color = fillColor
-        ..style = PaintingStyle.fill,
-    );
-    canvas.drawPath(
-      dataPath,
-      Paint()
-        ..color = strokeColor
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.2,
-    );
-
-    final dotPaint = Paint()..color = strokeColor;
-    for (final pt in points) {
-      canvas.drawCircle(pt, 3.6, dotPaint);
-    }
-  }
-
-  Offset _vertex(Offset center, double radius, int index, int total) {
-    final angle = -math.pi / 2 + (2 * math.pi * index / total);
-    return Offset(
-      center.dx + radius * math.cos(angle),
-      center.dy + radius * math.sin(angle),
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _FlavourRadarPainter oldDelegate) =>
-      oldDelegate.profile != profile ||
-      oldDelegate.labelColor != labelColor ||
-      oldDelegate.strokeColor != strokeColor;
-}
-
-/// Animated dual concentric ring gauge drawn via [CustomPainter] showing:
-/// - Outer ring: Daily Hydration (`volumeMl / waterTargetMl`)
-/// - Inner ring: Daily Calorie or Meal Intake (`calories / calorieTarget`)
-class HydrationGaugeRing extends StatelessWidget {
-  const HydrationGaugeRing({
-    super.key,
-    required this.currentMl,
-    required this.targetMl,
-    required this.currentCalories,
-    required this.targetCalories,
-    this.size = 132,
-  });
-
-  final int currentMl;
-  final int targetMl;
-  final int currentCalories;
-  final int targetCalories;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    final waterProgress =
-        targetMl <= 0 ? 0.0 : (currentMl / targetMl).clamp(0.0, 1.0);
-    final calorieProgress = targetCalories <= 0
-        ? 0.0
-        : (currentCalories / targetCalories).clamp(0.0, 1.0);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final waterColor =
-        isDark ? AppColors.darkHydration : AppColors.hydration;
-    final mealColor = isDark ? AppColors.darkRust : AppColors.rust;
-
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: 1),
-      duration: const Duration(milliseconds: 550),
-      curve: Curves.easeOutCubic,
-      builder: (context, factor, _) {
-        final pct = (waterProgress * 100).round();
-        return SizedBox(
-          width: size,
-          height: size,
-          child: CustomPaint(
-            painter: _DualRingPainter(
-              outerProgress: waterProgress * factor,
-              innerProgress: calorieProgress * factor,
-              outerColor: waterColor,
-              innerColor: mealColor,
-              trackColor: Theme.of(context)
-                  .colorScheme
-                  .onSurface
-                  .withValues(alpha: 0.10),
-            ),
-            child: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.water_drop, size: 18, color: waterColor),
-                  Text(
-                    '$pct%',
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        ),
-                  ),
-                  Text(
-                    '$currentMl ml',
-                    style: Theme.of(context).textTheme.labelSmall,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _DualRingPainter extends CustomPainter {
-  const _DualRingPainter({
-    required this.outerProgress,
-    required this.innerProgress,
-    required this.outerColor,
-    required this.innerColor,
+class _HydrationRingPainter extends CustomPainter {
+  const _HydrationRingPainter({
+    required this.progress,
+    required this.activeColor,
     required this.trackColor,
   });
 
-  final double outerProgress;
-  final double innerProgress;
-  final Color outerColor;
-  final Color innerColor;
+  final double progress;
+  final Color activeColor;
   final Color trackColor;
 
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
-    final outerRadius = size.width / 2 - 8;
-    final innerRadius = outerRadius - 14;
-    const startAngle = -math.pi / 2;
+    final radius = size.width / 2 - 8;
 
+    // 1. Background track circle
     final trackPaint = Paint()
       ..color = trackColor
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 9
-      ..strokeCap = StrokeCap.round;
+      ..strokeWidth = 10;
+    canvas.drawCircle(center, radius, trackPaint);
 
-    canvas.drawCircle(center, outerRadius, trackPaint);
-    canvas.drawCircle(center, innerRadius, trackPaint..strokeWidth = 7);
-
-    if (outerProgress > 0) {
+    // 2. Active hydration arc starting from top (-90 degrees)
+    if (progress > 0) {
+      final arcPaint = Paint()
+        ..color = activeColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 10
+        ..strokeCap = StrokeCap.round;
       canvas.drawArc(
-        Rect.fromCircle(center: center, radius: outerRadius),
-        startAngle,
-        2 * math.pi * outerProgress,
+        Rect.fromCircle(center: center, radius: radius),
+        -math.pi / 2,
+        2 * math.pi * progress,
         false,
-        Paint()
-          ..color = outerColor
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 9
-          ..strokeCap = StrokeCap.round,
-      );
-    }
-
-    if (innerProgress > 0) {
-      canvas.drawArc(
-        Rect.fromCircle(center: center, radius: innerRadius),
-        startAngle,
-        2 * math.pi * innerProgress,
-        false,
-        Paint()
-          ..color = innerColor
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 7
-          ..strokeCap = StrokeCap.round,
+        arcPaint,
       );
     }
   }
 
   @override
-  bool shouldRepaint(covariant _DualRingPainter oldDelegate) =>
-      oldDelegate.outerProgress != outerProgress ||
-      oldDelegate.innerProgress != innerProgress ||
-      oldDelegate.outerColor != outerColor;
+  bool shouldRepaint(covariant _HydrationRingPainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.activeColor != activeColor;
 }
 
-/// Interactive 7-day custom dual-bar chart comparing daily Meals and Drinks
-/// and allowing one-tap drill-down into any day's journal.
+class _DayChartBucket {
+  const _DayChartBucket(this.date, this.summary);
+  final DateTime date;
+  final DaySummary summary;
+}
+
+/// Interactive 7-day custom bar chart comparing daily Meals and Drinks.
+/// Tapping any weekday opens that specific date in the journal.
 class WeeklyIntakeChart extends StatelessWidget {
   const WeeklyIntakeChart({
     super.key,
@@ -325,16 +137,14 @@ class WeeklyIntakeChart extends StatelessWidget {
     final daily = List.generate(7, (i) {
       final date = offsetDay(weekStart, i);
       final summary = DaySummary.fromEntries(entriesForDay(weekEntries, date));
-      return (date: date, summary: summary);
+      return _DayChartBucket(date, summary);
     });
 
-    final maxCount = daily.fold<int>(
-      2,
-      (maxVal, item) => math.max(
-        maxVal,
-        math.max(item.summary.mealCount, item.summary.drinkCount),
-      ),
-    );
+    var maxCount = 2;
+    for (final bucket in daily) {
+      maxCount = math.max(maxCount, bucket.summary.mealCount);
+      maxCount = math.max(maxCount, bucket.summary.drinkCount);
+    }
 
     return Card(
       child: Padding(
@@ -352,14 +162,14 @@ class WeeklyIntakeChart extends StatelessWidget {
                       ),
                 ),
                 Text(
-                  'Tap any day to open',
+                  'Tap a day to view',
                   style: Theme.of(context).textTheme.labelSmall,
                 ),
               ],
             ),
             const SizedBox(height: 16),
             SizedBox(
-              height: 150,
+              height: 145,
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: List.generate(7, (i) {
@@ -379,7 +189,8 @@ class WeeklyIntakeChart extends StatelessWidget {
                           mainAxisAlignment: MainAxisAlignment.end,
                           children: [
                             if (metWater)
-                              Icon(Icons.water_drop, size: 13, color: drinkColor)
+                              Icon(Icons.water_drop,
+                                  size: 13, color: drinkColor)
                             else
                               const SizedBox(height: 13),
                             const SizedBox(height: 4),
@@ -390,12 +201,12 @@ class WeeklyIntakeChart extends StatelessWidget {
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   crossAxisAlignment: CrossAxisAlignment.end,
                                   children: [
-                                    _AnimatedBar(
+                                    _BarColumn(
                                       heightFactor: mealRatio,
                                       color: mealColor,
                                     ),
                                     const SizedBox(width: 3),
-                                    _AnimatedBar(
+                                    _BarColumn(
                                       heightFactor: drinkRatio,
                                       color: drinkColor,
                                     ),
@@ -427,19 +238,8 @@ class WeeklyIntakeChart extends StatelessWidget {
             Wrap(
               spacing: 16,
               children: [
-                _ChartKey(color: mealColor, label: 'Meals'),
-                _ChartKey(color: drinkColor, label: 'Drinks'),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.water_drop, size: 13, color: drinkColor),
-                    const SizedBox(width: 4),
-                    Text(
-                      'Hydration goal met',
-                      style: Theme.of(context).textTheme.labelSmall,
-                    ),
-                  ],
-                ),
+                _ChartLegend(color: mealColor, label: 'Meals'),
+                _ChartLegend(color: drinkColor, label: 'Drinks'),
               ],
             ),
           ],
@@ -449,8 +249,8 @@ class WeeklyIntakeChart extends StatelessWidget {
   }
 }
 
-class _AnimatedBar extends StatelessWidget {
-  const _AnimatedBar({required this.heightFactor, required this.color});
+class _BarColumn extends StatelessWidget {
+  const _BarColumn({required this.heightFactor, required this.color});
   final double heightFactor;
   final Color color;
 
@@ -460,9 +260,7 @@ class _AnimatedBar extends StatelessWidget {
       builder: (context, constraints) {
         final maxH = constraints.maxHeight;
         final h = heightFactor <= 0 ? 4.0 : math.max(8.0, maxH * heightFactor);
-        return AnimatedContainer(
-          duration: const Duration(milliseconds: 350),
-          curve: Curves.easeOutCubic,
+        return Container(
           width: 10,
           height: h,
           decoration: BoxDecoration(
@@ -475,8 +273,8 @@ class _AnimatedBar extends StatelessWidget {
   }
 }
 
-class _ChartKey extends StatelessWidget {
-  const _ChartKey({required this.color, required this.label});
+class _ChartLegend extends StatelessWidget {
+  const _ChartLegend({required this.color, required this.label});
   final Color color;
   final String label;
 

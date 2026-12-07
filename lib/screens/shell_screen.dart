@@ -100,7 +100,7 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver {
         ),
         actions: [
           IconButton(
-            tooltip: 'Select date journal',
+            tooltip: 'Select date',
             onPressed: _quickPickDateFromAppBar,
             icon: const Icon(Icons.calendar_month_outlined),
           ),
@@ -138,14 +138,14 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver {
             label: 'Journal',
           ),
           NavigationDestination(
-            icon: Icon(Icons.insights_outlined),
-            selectedIcon: Icon(Icons.insights),
-            label: 'Insights',
+            icon: Icon(Icons.bar_chart_outlined),
+            selectedIcon: Icon(Icons.bar_chart),
+            label: 'Summary',
           ),
           NavigationDestination(
-            icon: Icon(Icons.travel_explore_outlined),
-            selectedIcon: Icon(Icons.travel_explore),
-            label: 'Discover',
+            icon: Icon(Icons.lightbulb_outline),
+            selectedIcon: Icon(Icons.lightbulb),
+            label: 'Ideas',
           ),
           NavigationDestination(
             icon: Icon(Icons.tune_outlined),

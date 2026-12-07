@@ -6,7 +6,6 @@ import 'package:provider/provider.dart';
 import '../models/entry.dart';
 import '../theme/app_theme.dart';
 import '../viewmodels/journal_viewmodel.dart';
-import '../widgets/custom_charts.dart';
 import '../widgets/diary_header.dart';
 import 'editor_screen.dart';
 
@@ -65,11 +64,10 @@ class DetailScreen extends StatelessWidget {
             ? 'Cached copy'
             : 'Synced';
     final syncSubtitle = entry.pending
-        ? 'Queued locally on this device; will upload automatically on reconnection.'
+        ? 'Saved on this phone; will upload automatically when online.'
         : journal.cached
-            ? 'Loaded from offline Firestore persistence.'
-            : 'Acknowledged and stored in Cloud Firestore.';
-    final currency = journal.goals.currency;
+            ? 'Showing offline copy stored on this phone.'
+            : 'Saved to your online journal.';
 
     return Scaffold(
       appBar: AppBar(
@@ -105,7 +103,7 @@ class DetailScreen extends StatelessWidget {
           DiaryCover(
             entry.name,
             '${entry.kind.label} · ${entry.occasion}',
-            badge: '${entry.rating} / 5 ★ Rating',
+            badge: '${entry.rating} / 5 ★',
           ),
           const SizedBox(height: 12),
           Card(
@@ -133,22 +131,16 @@ class DetailScreen extends StatelessWidget {
                   title: Text(fullDateLabel(entry.at)),
                   subtitle: Text(timeLabel(context, entry.at)),
                 ),
-                if (entry.venue.isNotEmpty)
-                  ListTile(
-                    leading: const Icon(Icons.place_outlined),
-                    title: Text(entry.venue),
-                    subtitle: const Text('Venue / Place'),
-                  ),
                 if (entry.tag.isNotEmpty)
                   ListTile(
                     leading: const Icon(Icons.sell_outlined),
                     title: Text(entry.tag),
-                    subtitle: const Text('Category Tag'),
+                    subtitle: const Text('Tag'),
                   ),
               ],
             ),
           ),
-          if (entry.calories > 0 || entry.volumeMl > 0 || entry.price > 0)
+          if (entry.calories > 0 || entry.volumeMl > 0)
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(14),
@@ -159,38 +151,14 @@ class DetailScreen extends StatelessWidget {
                       _MetricStat(
                         icon: Icons.local_fire_department_outlined,
                         value: '${entry.calories} kcal',
-                        label: 'Energy',
+                        label: 'Calories',
                       ),
                     if (entry.volumeMl > 0)
                       _MetricStat(
                         icon: Icons.water_drop_outlined,
                         value: '${entry.volumeMl} ml',
-                        label: 'Volume',
+                        label: 'Amount',
                       ),
-                    if (entry.price > 0)
-                      _MetricStat(
-                        icon: Icons.payments_outlined,
-                        value: '$currency${entry.price.toStringAsFixed(2)}',
-                        label: 'Cost',
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          if (entry.flavour.hasValues)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  children: [
-                    Text(
-                      'Tasting Profile · ${entry.flavour.dominantLabel}',
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                    ),
-                    const SizedBox(height: 8),
-                    FlavourRadarChart(profile: entry.flavour, size: 200),
                   ],
                 ),
               ),
@@ -200,7 +168,7 @@ class DetailScreen extends StatelessWidget {
               child: ListTile(
                 leading: const Icon(Icons.edit_note),
                 title: const Text(
-                  'Tasting Notes',
+                  'Notes',
                   style: TextStyle(fontWeight: FontWeight.w700),
                 ),
                 subtitle: Padding(
@@ -223,8 +191,8 @@ class DetailScreen extends StatelessWidget {
               Expanded(
                 child: OutlinedButton.icon(
                   onPressed: () => journal.saveEntryAsPreset(entry),
-                  icon: const Icon(Icons.bolt_outlined),
-                  label: const Text('Save Preset'),
+                  icon: const Icon(Icons.bookmark_add_outlined),
+                  label: const Text('Save Shortcut'),
                 ),
               ),
             ],

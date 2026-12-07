@@ -19,29 +19,22 @@ class ApiSearchResponse {
   final String? notice;
 }
 
-/// REST API client integrating TheMealDB and TheCocktailDB over HTTPS GET
-/// with automatic local JSON disk caching for offline resilience.
+/// Simple HTTP REST client that queries TheMealDB and TheCocktailDB via GET
+/// and falls back to an in-memory cache + built-in starter list when offline.
 class FoodDiscoveryApiService {
   FoodDiscoveryApiService({
     http.Client? client,
-    File? cacheFile,
     this.timeout = const Duration(seconds: 8),
-  })  : _client = client ?? http.Client(),
-        _cacheFile = cacheFile ??
-            File('${Directory.systemTemp.path}/fdj_discovery_cache_v2.json');
+  }) : _client = client ?? http.Client();
 
   final http.Client _client;
-  final File _cacheFile;
   final Duration timeout;
-
-  final Map<String, List<DiscoveredItem>> _memoryCache = {};
-  bool _diskLoaded = false;
+  final Map<String, List<DiscoveredItem>> _cache = {};
 
   Future<ApiSearchResponse> search({
     required EntryKind kind,
     String query = '',
   }) async {
-    await _ensureDiskLoaded();
     final trimmed = query.trim();
     final effectiveQuery = trimmed.isEmpty
         ? (kind == EntryKind.meal ? 'chicken' : 'tea')
@@ -62,23 +55,22 @@ class FoodDiscoveryApiService {
 
     try {
       final response = await _client.get(uri).timeout(timeout);
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        return _fallbackFromCache(
+      if (response.statusCode != 200) {
+        return _offlineFallback(
           kind: kind,
           query: trimmed,
           cacheKey: cacheKey,
           reason:
-              'Catalog server returned HTTP ${response.statusCode}. Showing offline cache.',
+              'Server returned HTTP ${response.statusCode}. Showing saved ideas.',
         );
       }
 
       final decoded = jsonDecode(response.body);
       if (decoded is! Map<String, dynamic>) {
-        throw const FormatException('Unexpected JSON root from catalog API.');
+        throw const FormatException('Unexpected JSON format');
       }
 
-      final rawList =
-          decoded[kind == EntryKind.meal ? 'meals' : 'drinks'];
+      final rawList = decoded[kind == EntryKind.meal ? 'meals' : 'drinks'];
       final items = <DiscoveredItem>[];
       if (rawList is List) {
         for (final raw in rawList.take(20)) {
@@ -92,197 +84,132 @@ class FoodDiscoveryApiService {
         }
       }
 
-      _memoryCache[cacheKey] = items;
-      unawaited(_persistDiskCache());
+      _cache[cacheKey] = items;
       return ApiSearchResponse(items: items);
     } on TimeoutException {
-      return _fallbackFromCache(
+      return _offlineFallback(
         kind: kind,
         query: trimmed,
         cacheKey: cacheKey,
-        reason: 'Request timed out. Showing cached offline items.',
+        reason: 'Request timed out. Showing offline ideas.',
       );
     } on SocketException {
-      return _fallbackFromCache(
+      return _offlineFallback(
         kind: kind,
         query: trimmed,
         cacheKey: cacheKey,
-        reason: 'No internet connection. Showing cached offline items.',
-      );
-    } on http.ClientException {
-      return _fallbackFromCache(
-        kind: kind,
-        query: trimmed,
-        cacheKey: cacheKey,
-        reason: 'Network unavailable. Showing cached offline items.',
-      );
-    } on FormatException {
-      return _fallbackFromCache(
-        kind: kind,
-        query: trimmed,
-        cacheKey: cacheKey,
-        reason: 'Received an invalid API response. Showing cached offline items.',
+        reason: 'No internet connection. Showing offline ideas.',
       );
     } catch (_) {
-      return _fallbackFromCache(
+      return _offlineFallback(
         kind: kind,
         query: trimmed,
         cacheKey: cacheKey,
-        reason: 'Could not reach catalog API. Showing cached offline items.',
+        reason: 'Offline mode — showing saved ideas.',
       );
     }
   }
 
-  ApiSearchResponse _fallbackFromCache({
+  ApiSearchResponse _offlineFallback({
     required EntryKind kind,
     required String query,
     required String cacheKey,
     required String reason,
   }) {
-    final direct = _memoryCache[cacheKey];
-    if (direct != null && direct.isNotEmpty) {
-      return ApiSearchResponse(
-        items: direct,
-        fromCache: true,
-        notice: reason,
-      );
+    final cached = _cache[cacheKey];
+    if (cached != null && cached.isNotEmpty) {
+      return ApiSearchResponse(items: cached, fromCache: true, notice: reason);
     }
 
-    // Search across all previously cached entries + built-in starter catalog.
-    final pool = <String, DiscoveredItem>{};
-    for (final list in _memoryCache.values) {
-      for (final item in list) {
-        if (item.kind == kind) pool[item.id] = item;
-      }
-    }
-    for (final item in _offlineSeedCatalog) {
-      if (item.kind == kind) pool.putIfAbsent(item.id, () => item);
-    }
+    final pool = <DiscoveredItem>[
+      ..._cache.values.expand((list) => list).where((i) => i.kind == kind),
+      ..._offlineIdeas.where((i) => i.kind == kind),
+    ];
 
     final needle = query.toLowerCase();
-    final matches = pool.values.where((item) {
+    final seen = <String>{};
+    final matches = pool.where((item) {
+      if (!seen.add(item.id)) return false;
       if (needle.isEmpty) return true;
       return item.name.toLowerCase().contains(needle) ||
-          item.category.toLowerCase().contains(needle) ||
-          item.ingredients.any((i) => i.toLowerCase().contains(needle));
+          item.category.toLowerCase().contains(needle);
     }).toList();
 
-    return ApiSearchResponse(
-      items: matches,
-      fromCache: true,
-      notice: reason,
-    );
+    return ApiSearchResponse(items: matches, fromCache: true, notice: reason);
   }
 
-  Future<void> _ensureDiskLoaded() async {
-    if (_diskLoaded) return;
-    _diskLoaded = true;
-    try {
-      if (!await _cacheFile.exists()) return;
-      final content = await _cacheFile.readAsString();
-      final decoded = jsonDecode(content);
-      if (decoded is Map<String, dynamic>) {
-        decoded.forEach((key, value) {
-          if (value is List) {
-            _memoryCache[key] = value
-                .whereType<Map<String, dynamic>>()
-                .map(DiscoveredItem.fromMap)
-                .toList();
-          }
-        });
-      }
-    } catch (_) {
-      // Ignore corrupt cache files and overwrite on next successful fetch.
-    }
-  }
-
-  Future<void> _persistDiskCache() async {
-    try {
-      final encoded = <String, Object>{};
-      for (final entry in _memoryCache.entries.take(30)) {
-        encoded[entry.key] = entry.value.map((e) => e.toMap()).toList();
-      }
-      await _cacheFile.writeAsString(jsonEncode(encoded), flush: true);
-    } catch (_) {
-      // Disk cache persistence is best-effort.
-    }
-  }
-
-  static const List<DiscoveredItem> _offlineSeedCatalog = [
+  static const List<DiscoveredItem> _offlineIdeas = [
     DiscoveredItem(
-      id: 'seed_meal_1',
+      id: 'offline_meal_1',
       name: 'Grilled Teriyaki Salmon Bowl',
       kind: EntryKind.meal,
       category: 'Seafood',
       originOrGlass: 'Japanese',
       instructions:
-          'Pan-sear salmon fillet with mirin, soy glaze, steamed jasmine rice and edamame.',
-      ingredients: ['180g Salmon', '1 cup Rice', '2 tbsp Teriyaki sauce', 'Edamame'],
+          'Pan-sear salmon fillet with teriyaki glaze, steamed rice and vegetables.',
+      ingredients: ['180g Salmon', '1 cup Rice', 'Teriyaki sauce', 'Broccoli'],
       suggestedCalories: 510,
-      sourceApi: 'Offline Catalog',
+      sourceApi: 'Offline Ideas',
     ),
     DiscoveredItem(
-      id: 'seed_meal_2',
+      id: 'offline_meal_2',
       name: 'Mediterranean Chickpea Salad',
       kind: EntryKind.meal,
       category: 'Vegetarian',
       originOrGlass: 'Mediterranean',
       instructions:
-          'Toss chickpeas, cucumber, cherry tomatoes, feta, olive oil and lemon juice.',
-      ingredients: ['1 cup Chickpeas', 'Cucumber', 'Cherry tomatoes', '40g Feta'],
+          'Toss chickpeas, cucumber, tomatoes, feta, olive oil and lemon juice.',
+      ingredients: ['1 cup Chickpeas', 'Cucumber', 'Tomatoes', '40g Feta'],
       suggestedCalories: 380,
-      sourceApi: 'Offline Catalog',
+      sourceApi: 'Offline Ideas',
     ),
     DiscoveredItem(
-      id: 'seed_meal_3',
-      name: 'Spiced Chicken Kottu',
+      id: 'offline_meal_3',
+      name: 'Spiced Chicken Rice & Curry',
       kind: EntryKind.meal,
       category: 'Chicken',
       originOrGlass: 'Sri Lankan',
       instructions:
-          'Chop godamba roti on a hot griddle with spiced roast chicken, vegetables and curry gravy.',
-      ingredients: ['2 Godamba roti', '150g Chicken', 'Carrot & leeks', 'Curry gravy'],
-      suggestedCalories: 590,
-      sourceApi: 'Offline Catalog',
+          'Serve spiced roast chicken curry with steamed rice and vegetable sides.',
+      ingredients: ['150g Chicken', '1 cup Rice', 'Curry spices', 'Greens'],
+      suggestedCalories: 560,
+      sourceApi: 'Offline Ideas',
     ),
     DiscoveredItem(
-      id: 'seed_drink_1',
-      name: 'Iced Matcha Oat Latte',
+      id: 'offline_drink_1',
+      name: 'Iced Oat Milk Latte',
       kind: EntryKind.drink,
-      category: 'Tea & Coffee',
+      category: 'Coffee',
       originOrGlass: 'Tall Glass',
-      instructions:
-          'Whisk ceremonial matcha with warm water, pour over ice and chilled oat milk.',
-      ingredients: ['2g Matcha powder', '60ml Warm water', '240ml Oat milk', 'Ice'],
-      suggestedCalories: 130,
-      suggestedVolumeMl: 320,
-      sourceApi: 'Offline Catalog',
+      instructions: 'Pour espresso over ice and chilled oat milk.',
+      ingredients: ['1 shot Espresso', '240ml Oat milk', 'Ice'],
+      suggestedCalories: 120,
+      suggestedVolumeMl: 300,
+      sourceApi: 'Offline Ideas',
     ),
     DiscoveredItem(
-      id: 'seed_drink_2',
+      id: 'offline_drink_2',
       name: 'Fresh Lime & Mint Cooler',
       kind: EntryKind.drink,
       category: 'Refreshing',
-      originOrGlass: 'Highball Glass',
-      instructions:
-          'Muddle fresh mint leaves and lime juice, top with chilled sparkling water.',
-      ingredients: ['1 Fresh lime', '8 Mint leaves', '280ml Sparkling water'],
+      originOrGlass: 'Glass',
+      instructions: 'Mix fresh lime juice, mint leaves and chilled water.',
+      ingredients: ['1 Fresh lime', 'Mint leaves', '280ml Water'],
       suggestedCalories: 45,
       suggestedVolumeMl: 300,
-      sourceApi: 'Offline Catalog',
+      sourceApi: 'Offline Ideas',
     ),
     DiscoveredItem(
-      id: 'seed_drink_3',
-      name: 'Ceylon Cinnamon Chai',
+      id: 'offline_drink_3',
+      name: 'Ceylon Milk Tea',
       kind: EntryKind.drink,
-      category: 'Hot Tea',
-      originOrGlass: 'Ceramic Mug',
-      instructions:
-          'Simmer black tea with crushed Ceylon cinnamon, cardamom pods and steamed milk.',
-      ingredients: ['Ceylon black tea', 'Cinnamon quill', '2 Cardamom pods', '180ml Milk'],
-      suggestedCalories: 110,
+      category: 'Tea',
+      originOrGlass: 'Mug',
+      instructions: 'Brew black Ceylon tea leaves with warm milk.',
+      ingredients: ['Ceylon tea', '180ml Milk', '70ml Hot water'],
+      suggestedCalories: 95,
       suggestedVolumeMl: 250,
-      sourceApi: 'Offline Catalog',
+      sourceApi: 'Offline Ideas',
     ),
   ];
 }

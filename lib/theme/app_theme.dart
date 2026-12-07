@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-/// Culinary botanical palette designed for readability and WCAG contrast
-/// across both Material 3 light and dark themes.
+// Colour palette used across light and dark themes.
+
 class AppColors {
   const AppColors._();
 

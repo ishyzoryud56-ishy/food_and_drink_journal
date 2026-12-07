@@ -4,10 +4,8 @@ import 'package:intl/intl.dart';
 import '../models/entry.dart';
 import '../theme/app_theme.dart';
 
-/// Prominent interactive Date Selector widget combining:
-/// 1. One-tap Material Calendar Date Picker ("Select Date")
-/// 2. Expandable Week / Full Month calendar grid with meal & drink dots
-/// 3. Previous / Next day & period navigation + instant "Today" reset chip
+// Date selector card with calendar picker, week/month view and Today button.
+
 class DateSelectorBar extends StatefulWidget {
   const DateSelectorBar({
     super.key,
@@ -403,8 +401,7 @@ class WeekStrip extends StatelessWidget {
           child: Semantics(
             button: true,
             selected: selected,
-            label:
-                '${MaterialLocalizations.of(context).formatMediumDate(date)}'
+            label: '${MaterialLocalizations.of(context).formatMediumDate(date)}'
                 '${marked ? ", has entries" : ""}',
             child: InkWell(
               borderRadius: BorderRadius.circular(12),

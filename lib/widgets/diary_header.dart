@@ -139,8 +139,8 @@ class CitrusPainter extends CustomPainter {
   bool shouldRepaint(CitrusPainter oldDelegate) => false;
 }
 
-/// Clear visual banner communicating real-time online/offline cache state
-/// and queued offline Firestore writes.
+// Banner shown when offline cache or pending writes are active.
+
 class SyncStatusBanner extends StatelessWidget {
   const SyncStatusBanner({
     super.key,
