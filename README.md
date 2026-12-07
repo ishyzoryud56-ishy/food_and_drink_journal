@@ -1,70 +1,41 @@
-# Food and Drink Journal
+# Food and Drink Journal (v2.0)
 
-Food and Drink Journal is a Flutter app for Android developed for CI6330 Mobile Application Development coursework. Users can record a meal or drink as it happens, find it later by date or tag, and see their weekly totals. Once signed in, they can keep logging entries offline and see when their changes reach Cloud Firestore.
+Food and Drink Journal is an enriched Flutter application for Android developed for **CI6330 Mobile Application Development** (Allocated Project Area: **2 – Food and Drink**). Users can record meals and drinks with 5-axis sensory tasting profiles, track daily hydration (`ml`) and energy (`kcal`) goals, jump to any date using an interactive Calendar Date Selector, explore real meals and beverages over HTTP REST APIs with offline disk caching, and seamlessly log changes offline with automatic Cloud Firestore synchronisation.
 
-## Screens
+## Functional Screens (7 Independent Screens + Authentication)
 
-| Screen | What you can do |
-| --- | --- |
-| Today | Browse today's meals and drinks in time order and add a new entry. |
-| Add Entry | Choose Meal or Drink, enter a name, set the date, time and occasion, and add an optional tag or tasting note. |
-| Journal History | Use the custom seven-day calendar to select a date. Dots mark days with entries, and a tag filter narrows the list. |
-| Entry Details | Read, edit or delete a record and check its sync status. |
-| Weekly Summary | Compare meal and drink totals, then tap a day's count to open its entries. |
+| Screen | File | Core Capabilities |
+| --- | --- | --- |
+| Authentication | `lib/screens/auth_screen.dart` | Email/password registration and login via Firebase Authentication with input validation and Light/Dark theme preview. |
+| 1. Today Dashboard | `lib/screens/today_screen.dart` | Animated dual-ring `HydrationGaugeRing`, daily hydrationstreak badge, `+250 ml` / `+500 ml` quick-water actions, 1-tap Quick-Log Presets, quick Date Picker jump, and occasion-grouped timeline. |
+| 2. Date Journal & History | `lib/screens/history_screen.dart` | Interactive `DateSelectorBar` (`Select Date` calendar picker, expandable **Week / Month Calendar Grid** with Meal & Drink dots, `<`/`>` day & period steppers, `Today` reset chip), live keyword search, multi-filters (`All Dates`, `Meals`, `Drinks`, `Favourites`, `4★+`, Tag), and sort options. |
+| 3. Entry Editor | `lib/screens/editor_screen.dart` | Validated create/update form for Meal/Drink, **API Lookup** bottom sheet auto-fill, 1–5 star rating, favourite toggle, occasion, date & time pickers, calories (`kcal`), hydration (`ml`), cost, venue, custom tags, and live `FlavourRadarChart` sliders. |
+| 4. Entry Details | `lib/screens/detail_screen.dart` | Visual header, real-time Cloud Firestore sync metadata (`Synced` / `Cached copy` / `Pending sync`), nutrition/hydration metrics, 5-axis `FlavourRadarChart`, **Log Again Today**, **Save Preset**, Edit, and Delete with Undo. |
+| 5. Weekly Insights | `lib/screens/analytics_screen.dart` | Weekly KPI cards, interactive custom `WeeklyIntakeChart` (Meals vs Drinks + hydration goal droplets with 1-tap drill-down to any date), weekly average `FlavourRadarChart`, and top tags/venues ranking. |
+| 6. Discover (REST API) | `lib/screens/discover_screen.dart` | Live HTTPS `GET` integration with **TheMealDB** and **TheCocktailDB** REST APIs, automatic local JSON disk cache fallback when offline, Firestore-synced offline bookmarks, ingredient viewer, and 1-tap **Log to Journal**. |
+| 7. Goals, Presets & Sync | `lib/screens/goals_presets_screen.dart` | Edit daily hydration/calorie/meal targets, full CRUD manager for reusable Quick-Log Presets, Material 3 Light/Dark/System theme selector, Offline Sync Queue Inspector, and safe Sign Out. |
 
-## Data and offline behaviour
+## Architecture & Data Flow (MVVM + Repository)
 
-The app uses **Firebase Authentication** for email/password accounts and **Cloud Firestore** for journal records. Each entry is stored at `users/{uid}/entries/{entryId}`. The supplied Firestore rules restrict access to the account owner and validate incoming records. **Provider** connects the screens to the journal state and its live Firestore listener.
+- **`lib/models/`**: Immutable domain entities (`Entry`, `FlavourProfile`, `EntryFilter`, `DaySummary`, `DailyGoals`, `QuickPreset`, `DiscoveredItem`) and pure calendar calculations.
+- **`lib/repositories/`**: `JournalRepository` implementing `JournalDataSource` over Cloud Firestore (`users/{uid}/entries`, `presets`, `bookmarks`, and `settings/goals`) with field-level diff updates (`doc.update`) and offline write metadata.
+- **`lib/services/`**: `FoodDiscoveryApiService` handling HTTP `GET` requests, timeouts, JSON parsing, and two-tier offline JSON disk caching.
+- **`lib/viewmodels/`**: `JournalViewModel`, `DiscoveryViewModel`, and `ThemeViewModel` (`Provider` / `ChangeNotifier`).
+- **`lib/widgets/`**: Custom components including `DateSelectorBar`, `WeekStrip`, `FlavourRadarChart` (`CustomPainter`), `HydrationGaugeRing` (`CustomPainter`), `WeeklyIntakeChart`, `DiaryCover` (`CitrusPainter`), `SyncStatusBanner`, and `EntryCard`.
+- **`firestore.rules`**: Enforces account ownership and server-side schema/range validation across `entries`, `presets`, `bookmarks`, and `settings`.
 
-First sign in online and open the journal. If the connection drops, cached entries remain available and new entries show **Pending sync**. After reconnection and server acknowledgement, Entry Details shows **Synced**. Editing sends only the fields that changed. If two devices edit the same field, the last server-applied write wins.
-
-## Run on Android
-
-1. Install Flutter with the Android toolchain and open the repository root in VS Code. This folder contains `pubspec.yaml`.
-2. Follow the Windows setup guide to prepare the Android runner, enable Email/Password authentication, create the default Firestore database, configure FlutterFire for your Firebase project, and deploy the supplied rules. [Windows setup guide](SETUP.md)
-3. Once configured, start an Android emulator or connect an Android phone. Run these commands from the project root:
-
-   ```powershell
-   flutter pub get
-   flutter devices
-   ```
-
-4. Use the Android device ID from the list. For example, if the ID is `emulator-5554`, run:
-
-   ```powershell
-   flutter run -d emulator-5554
-   ```
-
-## Testing
-
-Run the static analyser and the automated model and widget tests:
+## Run & Verify
 
 ```powershell
+flutter pub get
 flutter analyze
 flutter test
+flutter devices
+flutter run -d <device_id>
 ```
 
-The automated suite includes 10 checks covering date boundaries, tag filtering, calendar selection and form behaviour. The manual test plan contains 13 scenarios for a configured Android device, including backend CRUD, account separation and offline sync. [Manual test cases](docs/TEST_CASES.md)
-
-To check offline sync yourself, sign in online, disconnect the device, and save an entry named **Fruit Salad**. Open its details and check for **Pending sync**. Reconnect, wait for **Synced**, and verify that exactly one matching document appears in your account's Firestore collection.
-
-## Build the release APK
+To build the release APK deliverable:
 
 ```powershell
 flutter build apk --release
 ```
-
-Flutter writes the Android package to `build/app/outputs/flutter-apk/app-release.apk`.
-
-## Source layout
-
-| Location | Contents |
-| --- | --- |
-| `lib/screens/` | Authentication, journal navigation, entry form and detail views |
-| `lib/widgets/` | Custom calendar strip, journal cover and reusable entry tiles |
-| `lib/state/` | Journal state, sync feedback and error handling |
-| `lib/data/` | Entry model, date filters and Firestore repository |
-| `firestore.rules` | Account ownership and field validation rules |
-| `test/` | Automated Flutter tests |
-
-For the architecture diagram, sync flow and field descriptions, see the [implementation notes](docs/COURSEWORK.md).

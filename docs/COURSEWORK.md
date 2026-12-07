@@ -1,72 +1,102 @@
-# CI6330 implementation and evidence notes
-Use these notes to inspect and explain the implementation in your own report. They describe the source shipped with this package. Your actual backend, screenshots, manual results, real Git history, APK, presentation and video must come from your configured project.
+# CI6330 Coursework 2 — Architecture, API & Sync Reference Notes
 
-## Architecture
-The project uses a presentation layer, a Provider/ChangeNotifier state layer and a Firestore repository. The domain model and date-selection logic are separate from the screens.
+Use these engineering notes alongside screenshots, wireframes, test logs, and Git history when preparing your final CI6330 technical report and 10-minute presentation.
+
+## 1. MVVM + Repository Architecture
+
+The application follows a layered **Model–View–ViewModel (MVVM) + Repository** architecture using `MultiProvider` and `ChangeNotifier` to separate presentation widgets, reactive state, external REST API services, and Cloud Firestore persistence.
 
 ```mermaid
 flowchart TD
-  A["Today, History and Weekly Summary"] --> J["Journal state"]
-  B["Entry editor and details"] --> J
-  J --> R["JournalRepository"]
-  R --> F["Firestore client"]
-  F --> C["Local persistent cache"]
-  F --> S["Cloud Firestore"]
-  S --> U["User-owned entries"]
+  subgraph Views["Presentation Layer (7 Functional Screens + Custom Widgets)"]
+    S1["TodayScreen & HydrationGaugeRing"]
+    S2["HistoryScreen & DateSelectorBar"]
+    S3["EntryEditorScreen &DetailScreen"]
+    S4["AnalyticsScreen & WeeklyIntakeChart"]
+    S5["DiscoverScreen (REST Catalog)"]
+    S6["GoalsPresetsScreen (Presets CRUD & Sync)"]
+  end
+
+  subgraph ViewModels["State Management Layer (Provider / ChangeNotifier)"]
+    JVM["JournalViewModel"]
+    DVM["DiscoveryViewModel"]
+    TVM["ThemeViewModel"]
+  end
+
+  subgraph DataLayer["Data Access & Service Layer"]
+    REPO["JournalRepository (JournalDataSource)"]
+    API["FoodDiscoveryApiService (HTTP Client)"]
+    DCACHE["Local JSON Disk Cache"]
+  end
+
+  subgraph Backends["Cloud & External Backends"]
+    FS["Cloud Firestore + Local SQLite Offline Cache"]
+    AUTH["Firebase Authentication"]
+    REST["TheMealDB & TheCocktailDB HTTPS REST APIs"]
+  end
+
+  S1 & S2 & S3 & S4 & S6 --> JVM
+  S5 & S3 --> DVM
+  S1 & S6 --> TVM
+  JVM --> REPO
+  REPO --> FS
+  AUTH --> JVM
+  DVM --> API
+  API --> REST
+  API <--> DCACHE
 ```
 
-| Location | Responsibility |
-|---|---|
-| lib/main.dart and screens/auth.dart | Initialise Firebase, identify the signed-in user and scope journal state/navigation to that account. |
-| lib/data/entry.dart | Immutable entry data and local calendar-day/week calculations. |
-| lib/data/journal_repository.dart | Subscribe, decode documents, create IDs and implement create, read, update and delete with the Firestore SDK. |
-| lib/state/journal.dart | Propagate snapshot changes to Provider listeners, track writes and translate failures for the UI. |
-| lib/screens | Today, calendar history, weekly summary, entry form and entry details. Screens sharing the navigation shell are implemented in home.dart. |
-| lib/widgets/diary.dart | Reusable entry tile, illustrated journal cover and custom selectable seven-day strip. |
-| firestore.rules | Enforce ownership, data types, permitted fields and length limits. |
-| test and docs/TEST_CASES.md | Automated model/widget checks and manual end-to-end test scenarios. |
+| Folder / File | Responsibility |
+| --- | --- |
+| `lib/main.dart` & `screens/auth_screen.dart` | Initialise Firebase, configure `MultiProvider` (`ThemeViewModel`, `DiscoveryViewModel`), authenticate users, and scope `JournalViewModel` to the active `uid`. |
+| `lib/theme/app_theme.dart` | Define Material 3 Light and Dark culinary botanical themes and semantic colour tokens. |
+| `lib/models/` | Immutable `Entry`, `FlavourProfile`, `EntryFilter`, `DaySummary`, `DailyGoals`, `QuickPreset`, `DiscoveredItem`, and calendar grid utilities. |
+| `lib/repositories/journal_repository.dart` | Implement Cloud Firestore CRUD across `entries`, `presets`, `bookmarks`, and `settings/goals`, including partial field-diff updates and snapshot metadata decoding. |
+| `lib/services/food_discovery_api.dart` | Execute HTTPS `GET` calls via `package:http`, enforce 8-second timeouts, parse JSON payloads, and persist/restore offline JSON disk caches. |
+| `lib/viewmodels/` | Manage reactive UI state, Date Selector state, multi-criteria filtering/sorting, hydration streaks, undo-delete recovery, and error translation (`explainError`). |
+| `lib/widgets/` | Reusable custom controls: `DateSelectorBar` (Calendar Date Picker + expandable Month/Week grid), `FlavourRadarChart`, `HydrationGaugeRing`, `WeeklyIntakeChart`, `DiaryCover` (`CitrusPainter`), `SyncStatusBanner`, and `EntryCard`. |
+| `lib/screens/` | Seven independent functional screens plus `AuthScreen` and `ShellScreen`. |
+| `firestore.rules` | Enforce per-user isolation (`request.auth.uid == uid`) and strict field/range validation across all subcollections. |
 
-## API and stored data
-Documents live at users/{uid}/entries/{entryId}. The authenticated Firebase SDK carries the user's credentials. Firebase Authentication supports account creation, login and logout. The mobile client uses Firestore's API through its SDK. To explain CRUD in the report, select the watch, save and delete methods in journal_repository.dart. Creation calls set on a newly allocated document ID. Read uses ordered snapshots. Edit calls update on the same document and sends only changed fields. Delete calls delete on the selected reference.
+## 2. Cloud Firestore Schema & Security Validation
 
-| Field | Type | Meaning |
-|---|---|---|
-| name | string | Required display name, trimmed in the form, maximum 80 characters |
-| kind | string | Meal or Drink |
-| occasion | string | Breakfast, Lunch, Dinner, Snack or Other |
-| at | Firestore Timestamp | Entry date and time, displayed in the phone's local time zone |
-| tag | string | Optional custom tag, up to 30 characters |
-| notes | string | Optional tasting notes, up to 500 characters |
-| id and pending | client model | Derived from document ID and snapshot metadata |
+User data is isolated under `users/{uid}`:
 
-## Online and offline synchronisation
+| Subcollection / Document | Key Fields & Constraints |
+| --- | --- |
+| `users/{uid}/entries/{entryId}` | `name` (1–80 chars), `kind` (`Meal`/`Drink`), `occasion`, `tag` (≤30), `venue` (≤60), `notes` (≤500), `at` (`Timestamp`), `rating` (1–5), `isFavorite` (`bool`), `calories` (0–10000), `volumeMl` (0–10000), `price` (0–100000), `flavour` (`sweet`, `savoury`, `spicy`, `rich`, `refreshing` each 0–5). |
+| `users/{uid}/presets/{presetId}` | Reusable quick-log templates supporting full Create, Read, Update, and Delete (`name`, `kind`, `occasion`, `tag`, `venue`, `calories`, `volumeMl`, `price`, `notes`, `createdAt`). |
+| `users/{uid}/bookmarks/{bookmarkId}` | Saved REST API recipes and drinks synced for offline reading. |
+| `users/{uid}/settings/goals` | `waterTargetMl` (250–15000), `calorieTarget` (500–15000), `mealTarget` (1–12), `currency` (1–8 chars). |
+
+## 3. Online & Offline Synchronisation Flow
+
 ```mermaid
 flowchart TD
-  A["Save a validated entry"] --> B["Firestore local write queue"]
-  B --> C["Listener updates the screen"]
-  B --> D{"Server reachable?"}
-  D -->|No| E["Keep pending on device"]
-  E -->|Reconnect| F["Submit queued write"]
-  D -->|Yes| F
-  F --> G{"Rules accept write?"}
-  G -->|Yes| H["Acknowledge and clear pending flag"]
-  G -->|No| I["Roll back local change and show error"]
+  A["User creates/edits entry, preset, or goal"] --> B["Client form validation"]
+  B --> C["Firestore local persistent cache & write queue"]
+  C --> D["Snapshot listener updates UI immediately (hasPendingWrites = true)"]
+  C --> E{"Internet reachable?"}
+  E -->|No| F["SyncStatusBanner shows Pending Sync; user continues offline"]
+  F -->|Connection restored| G["Firestore SDK transmits queued mutations"]
+  E -->|Yes| G
+  G --> H{"firestore.rules validation passes?"}
+  H -->|Yes| I["Server acknowledges write; status updates to Synced"]
+  H -->|No| J["SDK rolls back rejected write & explainError notifies user"]
 ```
 
-A cached snapshot can contain previously confirmed entries. The detail screen distinguishes Cached copy, Pending sync and Synced. Pending writes take priority over cache status. The client relies on Android Firestore persistence and reconnect retries. Updates send changed fields only. When two clients change the same field the last server-applied change wins. Updating a document that another client deleted fails and displays an error. The initial sign-in needs a network connection. An empty cache cannot display records that have never reached the device.
+For external HTTP REST discovery (`FoodDiscoveryApiService`):
+1. Online searches query `https://www.themealdb.com/api/json/v1/1/search.php` or `https://www.thecocktaildb.com/api/json/v1/1/search.php` via HTTPS `GET`.
+2. Successful JSON responses are normalised into `DiscoveredItem` objects and cached in `fdj_discovery_cache_v2.json`.
+3. On `SocketException`, `TimeoutException`, `ClientException`, or non-2xx HTTP status codes, the service automatically serves matching items from the local disk cache (`fromCache: true`) and displays an offline cache notice with a **Retry** action.
 
-## Design and package choices
-The cream background, dark olive text and orange highlights establish the diary's visual style. Meal and drink icons and text distinguish record types. A seven-day control combines date selection and entry indicators. The Summary screen lets users move from a daily count to those records. The Add action is available on Today and History. Attach wireframes and compare them with real screenshots of your final build.
+## 4. Third-Party Libraries Justification
 
-Provider distributes the current user's journal state. firebase_core initialises the selected project, firebase_auth manages account sessions, and cloud_firestore provides persistent documents, snapshot listeners and queued offline writes. Flutter's material library provides navigation, form controls and date/time pickers. The citrus illustration uses CustomPainter.
-
-## Report and submission checklist
-1. Cover, contents, overview and features. Explain the audience and your own design decisions.
-2. Architecture diagram, folder responsibilities and state management. Explain one interaction from tap to database and back.
-3. Online/offline diagram and field table. Use small selected excerpts from the repository, state class and form.
-4. Explain API operations, errors and package choices. Show wireframes and legible screenshots with captions.
-5. Record observed tests, actual issues and fixes, and authentic progressive Git history. Cite your sources in Harvard format.
-6. Conclude with outcomes and limitations you actually observed. Use Times New Roman, 16 pt main headings, 14 pt subheadings and 11 pt body, then export the report to PDF.
-7. Appendix A links to the demo video, B to the release APK, C to the public source repo, D to the presentation, and E may hold extra evidence. Use Google Drive “Anyone with the link – Viewer” for APK and presentation. Check the links from a signed-out browser.
-8. Include the required academic integrity declaration and accurately disclose the extent of AI assistance under “Acknowledgement of Generative AI (GAI) Contribution”, including generated code and documentation support. The brief reserves core creativity, analysis, reasoning and writing for the student and lists permitted AI uses. Confirm with your lecturer how generated implementation may be used before submitting this source as assessed work.
-9. For the ten-minute presentation, cover your idea and features, architecture, APIs/packages/state, live online and offline demo, and code walkthrough. Use the current ELMS instructions for final packaging because the draft contains inconsistent individual/group wording.
+| Package | Purpose & Selection Rationale |
+| --- | --- |
+| `firebase_core` | Initialises the connected `food-and-drink-journal` Firebase application on Android. |
+| `firebase_auth` | Provides secure email/password registration, session persistence, and authentication streams. |
+| `cloud_firestore` | Delivers real-time NoSQL document streams, offline SQLite persistence, automatic write queueing, and metadata flags (`isFromCache`, `hasPendingWrites`). |
+| `provider` | Lightweight, official Flutter-recommended dependency injection and `ChangeNotifier` state propagation across the MVVM hierarchy. |
+| `http` | Official Dart HTTP client used to perform REST API `GET` requests and inject `MockClient` instances during automated unit testing. |
+| `intl` | Official Dart internationalisation package used for calendar month/day headers (`EEEE, d MMMM yyyy`, `MMMM yyyy`) and date formatting in the Date Selector. |
