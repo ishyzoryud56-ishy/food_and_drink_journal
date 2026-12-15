@@ -195,6 +195,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
               Expanded(
                 child: DropdownButtonFormField<String>(
                   key: ValueKey('tag_${filter.tag}'),
+                  isExpanded: true,
                   initialValue: tags.contains(filter.tag) ? filter.tag : '',
                   decoration: const InputDecoration(
                     labelText: 'Filter by tag',
@@ -216,6 +217,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
             Expanded(
               child: DropdownButtonFormField<EntrySortOrder>(
                 key: ValueKey('sort_${filter.sort.name}'),
+                isExpanded: true,
                 initialValue: filter.sort,
                 decoration: const InputDecoration(
                   labelText: 'Sort by',
